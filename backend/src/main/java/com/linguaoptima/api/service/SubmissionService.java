@@ -124,7 +124,7 @@ public class SubmissionService {
         Map<String, Object> scoring;
         String provider = student.getPreferredProvider() != null
             ? "AI_" + student.getPreferredProvider().name()
-            : "AI_GEMINI";
+            : "AI_OPENROUTER";
         boolean isSpeaking = "SPEAKING".equalsIgnoreCase(request.getType())
                 || (assignment != null && assignment.getTask() != null && assignment.getTask().getType() == TaskType.SPEAKING)
                 || (request.getText() != null && request.getText().startsWith("[SPEAKING_PRACTICE]"));
@@ -427,7 +427,10 @@ public class SubmissionService {
             oldErrors = 0;
         }
 
-        submission.setOverrideScore(request.getOverrideScore());
+        Double clampedOverride = request.getOverrideScore() != null
+            ? Math.max(0.0, Math.min(100.0, request.getOverrideScore()))
+            : null;
+        submission.setOverrideScore(clampedOverride);
         if (request.getTeacherComment() != null) {
             submission.setTeacherComment(request.getTeacherComment());
         }

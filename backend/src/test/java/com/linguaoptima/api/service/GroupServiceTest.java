@@ -542,4 +542,31 @@ class GroupServiceTest {
         assertEquals(1, res.getPendingStudents().size());
         assertEquals("Pending Student Alias", res.getPendingStudents().get(0).getFullName());
     }
+
+    @Test
+    void testMapToGroupResponse_GroupTaskSubmissionsFilter() {
+        Task assignedTask = Task.builder().id(UUID.randomUUID()).build();
+        Task unassignedTask = Task.builder().id(UUID.randomUUID()).build();
+        GroupTask gt = GroupTask.builder().group(group).task(assignedTask).build();
+
+        when(groupRepository.findById(group.getId())).thenReturn(Optional.of(group));
+        when(groupStudentRepository.findByGroupIdAndIsActiveTrue(group.getId())).thenReturn(List.of());
+        when(groupStudentRepository.findByGroupIdAndStatus(group.getId(), EnrollmentStatus.PENDING)).thenReturn(List.of());
+        when(groupTaskRepository.findByGroupIdWithTask(group.getId())).thenReturn(List.of(gt));
+
+        Submission s1 = Submission.builder().id(UUID.randomUUID()).aiScore(90.0)
+            .assignment(TaskAssignment.builder().task(assignedTask).build()).build();
+        Submission s2 = Submission.builder().id(UUID.randomUUID()).aiScore(50.0)
+            .assignment(TaskAssignment.builder().task(unassignedTask).build()).build();
+        Submission s3 = Submission.builder().id(UUID.randomUUID()).aiScore(40.0)
+            .assignment(TaskAssignment.builder().task(null).build()).build();
+        Submission s4 = Submission.builder().id(UUID.randomUUID()).aiScore(30.0)
+            .assignment(null).build();
+
+        when(submissionRepository.findActiveGroupSubmissions(group.getId())).thenReturn(List.of(s1, s2, s3, s4));
+
+        GroupResponse res = groupService.getGroupDetails(group.getId(), teacher);
+        assertNotNull(res);
+        assertEquals(90.0, res.getAvgScore());
+    }
 }

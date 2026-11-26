@@ -46,6 +46,8 @@ class AIBrokerServiceTest {
     @Mock
     private GeminiProvider geminiProvider;
     @Mock
+    private OpenRouterProvider openRouterProvider;
+    @Mock
     private ApiKeyRepository apiKeyRepository;
     @Mock
     private EncryptionService encryptionService;
@@ -314,6 +316,15 @@ class AIBrokerServiceTest {
         when(restTemplate.exchange(contains("bigmodel.cn"), eq(org.springframework.http.HttpMethod.POST), any(org.springframework.http.HttpEntity.class), eq(String.class)))
             .thenReturn(zaiResp);
         assertEquals("Zai response", aiBrokerService.scoreEssay("Essay", user));
+
+        // OpenRouter
+        ApiKey keyOr = ApiKey.builder().id(UUID.randomUUID()).user(user).provider(AIProvider.OPENROUTER).encryptedKey("encKey").build();
+        when(apiKeyRepository.findAllByUserId(user.getId())).thenReturn(List.of(keyOr));
+        org.springframework.http.ResponseEntity<String> orResp =
+            new org.springframework.http.ResponseEntity<>("{\"choices\":[{\"message\":{\"content\":\"OpenRouter response\"}}]}", org.springframework.http.HttpStatus.OK);
+        when(restTemplate.exchange(contains("openrouter.ai"), eq(org.springframework.http.HttpMethod.POST), any(org.springframework.http.HttpEntity.class), eq(String.class)))
+            .thenReturn(orResp);
+        assertEquals("OpenRouter response", aiBrokerService.scoreEssay("Essay", user));
     }
 
     /**
@@ -411,6 +422,65 @@ class AIBrokerServiceTest {
 
         String grammarRes = aiBrokerService.checkGrammar("Check grammar", user);
         assertEquals("{\"grammar\": \"ok\"}", grammarRes);
+    }
+
+    /**
+     * @brief Verifies unit test scenario: openrouter provider used as primary when configured.
+     */
+    @Test
+    void testOpenRouterAsPrimaryProvider() throws Exception {
+        when(openRouterProvider.getProviderName()).thenReturn("OPENROUTER");
+        when(openRouterProvider.isConfigured()).thenReturn(true);
+        when(openRouterProvider.complete(anyString())).thenReturn("{\"openrouter\": true}");
+
+        AIBrokerService brokerWithOr = new AIBrokerService(
+            groqProvider,
+            geminiProvider,
+            openRouterProvider,
+            apiKeyRepository,
+            encryptionService,
+            pendingAiTaskRepository,
+            restTemplate,
+            objectMapper,
+            stringRedisTemplate
+        );
+
+        String genResult = brokerWithOr.generateTaskContent("prompt", user);
+        assertEquals("{\"openrouter\": true}", genResult);
+        verify(openRouterProvider).complete("prompt");
+
+        String essayResult = brokerWithOr.scoreEssay("prompt", user);
+        assertEquals("{\"openrouter\": true}", essayResult);
+
+        String grammarResult = brokerWithOr.checkGrammar("prompt", user);
+        assertEquals("{\"openrouter\": true}", grammarResult);
+    }
+
+    /**
+     * @brief Verifies unit test scenario: openrouter provider fallback to secondary when it fails.
+     */
+    @Test
+    void testOpenRouterFallbackToSecondary() throws Exception {
+        when(openRouterProvider.getProviderName()).thenReturn("OPENROUTER");
+        when(openRouterProvider.isConfigured()).thenReturn(true);
+        when(openRouterProvider.complete(anyString())).thenThrow(new RuntimeException("OpenRouter rate limit"));
+        when(groqProvider.complete(anyString())).thenReturn("{\"groq_fallback\": true}");
+
+        AIBrokerService brokerWithOr = new AIBrokerService(
+            groqProvider,
+            geminiProvider,
+            openRouterProvider,
+            apiKeyRepository,
+            encryptionService,
+            pendingAiTaskRepository,
+            restTemplate,
+            objectMapper,
+            stringRedisTemplate
+        );
+
+        String genResult = brokerWithOr.generateTaskContent("prompt", user);
+        assertEquals("{\"groq_fallback\": true}", genResult);
+        verify(groqProvider).complete("prompt");
     }
 }
 

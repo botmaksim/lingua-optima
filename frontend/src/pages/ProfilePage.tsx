@@ -59,9 +59,11 @@ export const ProfilePage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [keyToDelete, setKeyToDelete] = useState<string | null>(null);
 
-  const [selectedProvider, setSelectedProvider] = useState<AIProviderType>('DEEPSEEK');
-  const [selectedModel, setSelectedModel] = useState<string>(getDefaultModelForProvider('DEEPSEEK'));
+  const [selectedProvider, setSelectedProvider] = useState<AIProviderType>('OPENROUTER');
+  const [selectedModel, setSelectedModel] = useState<string>(getDefaultModelForProvider('OPENROUTER'));
   const { models: providerModels, isLiveSynced } = useProviderModels(selectedProvider);
+  const [isCustomModel, setIsCustomModel] = useState(false);
+  const [customModelInput, setCustomModelInput] = useState('');
   const [rawKey, setRawKey] = useState('');
   const [isSavingKey, setIsSavingKey] = useState(false);
   const [keyMessage, setKeyMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
@@ -173,7 +175,10 @@ export const ProfilePage: React.FC = () => {
    */
   const handleProviderChange = (provider: AIProviderType) => {
     setSelectedProvider(provider);
-    setSelectedModel(getDefaultModelForProvider(provider));
+    const def = getDefaultModelForProvider(provider);
+    setSelectedModel(def);
+    setIsCustomModel(false);
+    setCustomModelInput(def);
   };
 
   const loadKeys = async () => {
@@ -195,13 +200,19 @@ export const ProfilePage: React.FC = () => {
     e.preventDefault();
     if (!rawKey.trim()) return;
 
+    const modelToSave = isCustomModel ? customModelInput.trim() : selectedModel;
+    if (!modelToSave) {
+      setKeyMessage({ text: 'Please specify a model identifier.', type: 'error' });
+      return;
+    }
+
     setIsSavingKey(true);
     setKeyMessage(null);
     try {
-      await apiKeyApi.saveKey(selectedProvider, rawKey.trim(), selectedModel);
+      await apiKeyApi.saveKey(selectedProvider, rawKey.trim(), modelToSave);
       setRawKey('');
       setKeyMessage({
-        text: `Custom ${selectedProvider} key (${selectedModel}) encrypted with AES-256-GCM and saved.`,
+        text: `Custom ${selectedProvider} key (${modelToSave}) encrypted with AES-256-GCM and saved.`,
         type: 'success',
       });
       setTimeout(() => setKeyMessage(null), 3500);
@@ -564,22 +575,52 @@ export const ProfilePage: React.FC = () => {
             <div>
               <label className="flex items-center justify-between text-xs font-bold text-slate-500 uppercase mb-1">
                 <span>AI Model</span>
-                {isLiveSynced && (
-                  <span className="text-[10px] font-semibold text-emerald-600 lowercase">
-                    ● live vendor sync
-                  </span>
-                )}
+                <div className="flex items-center space-x-2">
+                  {isLiveSynced && !isCustomModel && (
+                    <span className="text-[10px] font-semibold text-emerald-600 lowercase hidden sm:inline">
+                      ● live vendor sync
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !isCustomModel;
+                      setIsCustomModel(next);
+                      if (next && !customModelInput) {
+                        setCustomModelInput(selectedModel);
+                      }
+                    }}
+                    className="text-[11px] font-semibold text-primary hover:underline"
+                  >
+                    {isCustomModel ? 'Pick from list' : 'Custom model ID'}
+                  </button>
+                </div>
               </label>
-              <CustomSelect
-                value={selectedModel}
-                onChange={(val) => setSelectedModel(val)}
-                options={providerModels.map((m) => ({
-                  value: m.id,
-                  label: m.label,
-                  badge: m.badge,
-                }))}
-                ariaLabel="AI Model"
-              />
+              {isCustomModel ? (
+                <input
+                  type="text"
+                  required
+                  placeholder={
+                    selectedProvider === 'OPENROUTER'
+                      ? 'e.g. anthropic/claude-3-opus or deepseek/deepseek-chat'
+                      : 'e.g. custom-model-id'
+                  }
+                  value={customModelInput}
+                  onChange={(e) => setCustomModelInput(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white"
+                />
+              ) : (
+                <CustomSelect
+                  value={selectedModel}
+                  onChange={(val) => setSelectedModel(val)}
+                  options={providerModels.map((m) => ({
+                    value: m.id,
+                    label: m.label,
+                    badge: m.badge,
+                  }))}
+                  ariaLabel="AI Model"
+                />
+              )}
             </div>
 
             <div>

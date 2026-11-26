@@ -1462,7 +1462,7 @@ class SubmissionServiceTest {
             .build();
         SubmissionResultResponse textRes = submissionService.submitText(textReq, student);
         assertNotNull(textRes);
-        assertEquals("AI_GEMINI", textRes.getProviderUsed());
+        assertEquals("AI_OPENROUTER", textRes.getProviderUsed());
 
         // 2. Oversized image files > 25MB
         org.springframework.mock.web.MockMultipartFile hugeFile = new org.springframework.mock.web.MockMultipartFile(

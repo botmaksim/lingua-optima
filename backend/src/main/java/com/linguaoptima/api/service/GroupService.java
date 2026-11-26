@@ -420,6 +420,13 @@ public class GroupService {
             .collect(Collectors.toList());
 
         List<Submission> submissions = submissionRepository.findActiveGroupSubmissions(group.getId());
+        List<GroupTask> groupTasks = groupTaskRepository != null ? groupTaskRepository.findByGroupIdWithTask(group.getId()) : Collections.emptyList();
+        java.util.Set<UUID> groupTaskIds = groupTasks.stream().map(gt -> gt.getTask().getId()).collect(Collectors.toSet());
+        if (!groupTaskIds.isEmpty()) {
+            submissions = submissions.stream()
+                .filter(s -> s.getAssignment() != null && s.getAssignment().getTask() != null && groupTaskIds.contains(s.getAssignment().getTask().getId()))
+                .toList();
+        }
         Double avgScore = submissions.isEmpty() ? null :
             submissions.stream().mapToDouble(Submission::getEffectiveScore).average().orElse(0.0);
 

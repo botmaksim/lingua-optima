@@ -688,10 +688,14 @@ public class TaskService {
             .collect(Collectors.groupingBy(ta -> ta.getTask().getId(), LinkedHashMap::new, Collectors.toList()));
 
         List<GroupTask> allTasks = new ArrayList<>(groupTasks);
-        Set<UUID> coveredTaskIds = groupTasks.stream().map(gt -> gt.getTask().getId()).collect(Collectors.toSet());
-        for (Map.Entry<UUID, List<TaskAssignment>> entry : assignmentsByTask.entrySet()) {
-            if (!coveredTaskIds.contains(entry.getKey())) {
-                List<TaskAssignment> legacyAssignments = entry.getValue();
+        if (allTasks.isEmpty()) {
+            for (Map.Entry<UUID, List<TaskAssignment>> entry : assignmentsByTask.entrySet()) {
+                List<TaskAssignment> legacyAssignments = entry.getValue().stream()
+                    .filter(ta -> ta.getAssignedBy() != null && ta.getAssignedBy().getId().equals(teacher.getId()))
+                    .toList();
+                if (legacyAssignments.isEmpty()) {
+                    continue;
+                }
                 Task task = legacyAssignments.get(0).getTask();
                 LocalDateTime earliestDue = legacyAssignments.stream()
                     .map(TaskAssignment::getDueDate)
@@ -737,7 +741,7 @@ public class TaskService {
                     for (Submission s : submissions) {
                         Double score = s.getOverrideScore() != null ? s.getOverrideScore() : s.getAiScore();
                         if (score != null) {
-                            sum += score;
+                            sum += Math.max(0.0, Math.min(100.0, score));
                             scoredCount++;
                         }
                     }

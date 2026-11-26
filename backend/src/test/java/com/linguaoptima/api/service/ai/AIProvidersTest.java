@@ -259,6 +259,42 @@ class AIProvidersTest {
     }
 
     /**
+     * @brief Verifies unit test scenario: openrouter provider success.
+     */
+    @Test
+    void testOpenRouterProviderSuccess() throws Exception {
+        OpenRouterProvider provider = new OpenRouterProvider("openrouter-key", "https://openrouter.ai/api/v1", "nvidia/nemotron-3.5-lightning:free", restTemplate, objectMapper);
+        assertEquals("OPENROUTER", provider.getProviderName());
+        assertTrue(provider.isConfigured());
+
+        String json = "{\"choices\":[{\"message\":{\"content\":\"OpenRouter response\"}}]}";
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+            .thenReturn(new ResponseEntity<>(json, HttpStatus.OK));
+
+        String res = provider.complete("hello");
+        assertEquals("OpenRouter response", res);
+    }
+
+    /**
+     * @brief Verifies unit test scenario: openrouter provider constructors and edge cases.
+     */
+    @Test
+    void testOpenRouterProviderConstructors() {
+        OpenRouterProvider p1 = new OpenRouterProvider("key", "https://openrouter.ai/api/v1", restTemplate, objectMapper);
+        OpenRouterProvider p2 = new OpenRouterProvider("key", restTemplate, objectMapper);
+        OpenRouterProvider p3 = new OpenRouterProvider(restTemplate, objectMapper);
+        OpenRouterProvider p4 = new OpenRouterProvider("key", "https://openrouter.ai/api/v1", "", restTemplate, objectMapper);
+
+        assertEquals("OPENROUTER", p1.getProviderName());
+        assertEquals("OPENROUTER", p2.getProviderName());
+        assertFalse(p3.isConfigured());
+        assertEquals("OPENROUTER", p4.getProviderName());
+
+        OpenRouterProvider blankKey = new OpenRouterProvider("", restTemplate, objectMapper);
+        assertThrows(IllegalStateException.class, () -> blankKey.complete("hi"));
+    }
+
+    /**
      * @brief Verifies unit test scenario: default constructors and non-2xx HTTP error branches.
      */
     @Test
@@ -271,6 +307,7 @@ class AIProvidersTest {
         QwenProvider qwen = new QwenProvider(restTemplate, objectMapper);
         KimiProvider kimi = new KimiProvider(restTemplate, objectMapper);
         ZaiProvider zai = new ZaiProvider(restTemplate, objectMapper);
+        OpenRouterProvider openrouter = new OpenRouterProvider("key", restTemplate, objectMapper);
         ZaiProvider zaiExplicit = new ZaiProvider("key", "https://open.bigmodel.cn/api/paas/v4", "glm-5", restTemplate, objectMapper);
         assertEquals("ZAI", zaiExplicit.getProviderName());
 
@@ -284,6 +321,7 @@ class AIProvidersTest {
         assertThrows(RuntimeException.class, () -> qwen.complete("prompt"));
         assertThrows(RuntimeException.class, () -> kimi.complete("prompt"));
         assertThrows(RuntimeException.class, () -> zai.complete("prompt"));
+        assertThrows(RuntimeException.class, () -> openrouter.complete("prompt"));
 
         when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
             .thenReturn(new ResponseEntity<>(null, HttpStatus.OK));
@@ -296,6 +334,7 @@ class AIProvidersTest {
         assertThrows(RuntimeException.class, () -> qwen.complete("prompt"));
         assertThrows(RuntimeException.class, () -> kimi.complete("prompt"));
         assertThrows(RuntimeException.class, () -> zai.complete("prompt"));
+        assertThrows(RuntimeException.class, () -> openrouter.complete("prompt"));
     }
 
     /**
@@ -332,6 +371,17 @@ class AIProvidersTest {
         assertFalse(mockGemini.isConfigured());
         GeminiProvider dummyGemini = new GeminiProvider("dummy-gemini", restTemplate, objectMapper);
         assertFalse(dummyGemini.isConfigured());
+
+        OpenRouterProvider validOpenRouter = new OpenRouterProvider("valid-key", restTemplate, objectMapper);
+        assertTrue(validOpenRouter.isConfigured());
+        OpenRouterProvider nullOpenRouter = new OpenRouterProvider(null, restTemplate, objectMapper);
+        assertFalse(nullOpenRouter.isConfigured());
+        OpenRouterProvider blankOpenRouter = new OpenRouterProvider("   ", restTemplate, objectMapper);
+        assertFalse(blankOpenRouter.isConfigured());
+        OpenRouterProvider mockOpenRouter = new OpenRouterProvider("my-mock-key", restTemplate, objectMapper);
+        assertFalse(mockOpenRouter.isConfigured());
+        OpenRouterProvider dummyOpenRouter = new OpenRouterProvider("dummy-openrouter", restTemplate, objectMapper);
+        assertFalse(dummyOpenRouter.isConfigured());
     }
 }
 

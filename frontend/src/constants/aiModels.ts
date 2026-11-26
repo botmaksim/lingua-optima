@@ -8,7 +8,7 @@ import { useState, useEffect } from 'react';
 /**
  * @brief Supported AI provider identifiers across Lingua Optima.
  */
-export type AIProviderType = 'DEEPSEEK' | 'QWEN' | 'KIMI' | 'GEMINI' | 'GROQ' | 'OPENAI' | 'ANTHROPIC' | 'ZAI';
+export type AIProviderType = 'DEEPSEEK' | 'QWEN' | 'KIMI' | 'GEMINI' | 'GROQ' | 'OPENAI' | 'ANTHROPIC' | 'ZAI' | 'OPENROUTER';
 
 /**
  * @interface AIModelOption
@@ -49,6 +49,33 @@ export const AI_PROXY_MODELS_ENDPOINT = 'https://ai-proxy.mybsu.online/models';
  * @brief Complete catalog of AI providers and their latest October 2026 models from official company websites.
  */
 export const AI_PROVIDER_CATALOG: AIProviderOption[] = [
+  {
+    id: 'OPENROUTER',
+    name: 'OpenRouter (Platform Default & Multi-Model)',
+    defaultModel: 'nvidia/nemotron-3.5-lightning:free',
+    docsUrl: 'https://openrouter.ai/models?max_price=0',
+    models: [
+      { id: 'nvidia/nemotron-3.5-lightning:free', label: 'Nvidia Nemotron 3.5 Lightning (Free)', badge: 'Recommended Default' },
+      { id: 'nvidia/nemotron-3-ultra-550b-a55b:free', label: 'Nvidia Nemotron 3 Ultra 550B (Free)', badge: 'Frontier 550B' },
+      { id: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', label: 'Nemotron 3 Nano Omni 30B (Free)', badge: 'Reasoning Free' },
+      { id: 'baidu/ernie-5.5-flash-preview:free', label: 'Baidu ERNIE 5.5 Flash (Free)', badge: 'Ultra-Fast Free' },
+      { id: 'flint-ai/flint-spark-3.5:free', label: 'Flint Spark 3.5 (Free)', badge: 'Free Tier' },
+      { id: 'google/gemma-4-31b-it:free', label: 'Google Gemma 4 31B (Free)', badge: 'Open Weights' },
+      { id: 'deepseek/deepseek-r1:free', label: 'DeepSeek R1 (Free)', badge: 'Free Reasoning' },
+      { id: 'meta-llama/llama-3.3-70b-instruct:free', label: 'Llama 3.3 70B (Free)', badge: 'Open Weights Free' },
+      { id: 'qwen/qwen-2.5-coder-32b-instruct:free', label: 'Qwen 2.5 Coder 32B (Free)', badge: 'Coding Free' },
+      { id: 'anthropic/claude-sonnet-5.5', label: 'Claude Sonnet 5.5', badge: 'BYOK Paid' },
+      { id: 'anthropic/claude-opus-5.5', label: 'Claude Opus 5.5', badge: 'BYOK Paid' },
+      { id: 'openai/gpt-4.1', label: 'OpenAI GPT-4.1', badge: 'BYOK Paid' },
+      { id: 'openai/gpt-4o-2024-11-20', label: 'OpenAI GPT-4o', badge: 'BYOK Paid' },
+      { id: 'openai/gpt-4o-mini', label: 'OpenAI GPT-4o Mini', badge: 'BYOK Paid' },
+      { id: 'openai/o3', label: 'OpenAI o3 Reasoning', badge: 'BYOK Paid' },
+      { id: 'deepseek/deepseek-chat', label: 'DeepSeek Chat (V3/V4)', badge: 'BYOK Paid' },
+      { id: 'deepseek/deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash', badge: 'BYOK Paid' },
+      { id: 'meta-llama/llama-3.3-70b-instruct', label: 'Meta Llama 3.3 70B Instruct', badge: 'BYOK Paid' },
+      { id: 'qwen/qwen-2.5-72b-instruct', label: 'Alibaba Qwen 2.5 72B', badge: 'BYOK Paid' },
+    ],
+  },
   {
     id: 'DEEPSEEK',
     name: 'DeepSeek',
@@ -259,7 +286,7 @@ export const useProviderModels = (provider: AIProviderType) => {
  * @return True if platform default (GEMINI or GROQ), false if BYOK.
  */
 export const isSystemFreeProvider = (provider: AIProviderType): boolean => {
-  return provider === 'GEMINI';
+  return provider === 'OPENROUTER';
 };
 
 /**

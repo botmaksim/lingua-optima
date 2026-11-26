@@ -37,6 +37,7 @@ public class AIBrokerService {
 
     private final GroqProvider groqProvider;
     private final GeminiProvider geminiProvider;
+    private final OpenRouterProvider openRouterProvider;
     private final ApiKeyRepository apiKeyRepository;
     private final EncryptionService encryptionService;
     private final PendingAiTaskRepository pendingAiTaskRepository;
@@ -76,10 +77,15 @@ public class AIBrokerService {
     @Value("${app.ai.zai.base-url:https://open.bigmodel.cn/api/paas/v4}")
     private String zaiBaseUrl = "https://open.bigmodel.cn/api/paas/v4";
 
+    /** @brief Configurable base URL for OpenRouter API. */
+    @Value("${app.ai.openrouter.base-url:https://openrouter.ai/api/v1}")
+    private String openrouterBaseUrl = "https://openrouter.ai/api/v1";
+
     /**
      * @brief Constructs an AIBrokerService with injected AI providers and repositories.
      * @param groqProvider Default fast Groq provider.
      * @param geminiProvider Multimodal Gemini provider.
+     * @param openRouterProvider OpenRouter free model provider.
      * @param apiKeyRepository BYOK key repository.
      * @param encryptionService Decryption service for BYOK credentials.
      * @param pendingAiTaskRepository Repository for queuing failed inference tasks.
@@ -91,6 +97,7 @@ public class AIBrokerService {
     public AIBrokerService(
         GroqProvider groqProvider,
         GeminiProvider geminiProvider,
+        @Autowired(required = false) OpenRouterProvider openRouterProvider,
         ApiKeyRepository apiKeyRepository,
         EncryptionService encryptionService,
         PendingAiTaskRepository pendingAiTaskRepository,
@@ -100,12 +107,29 @@ public class AIBrokerService {
     ) {
         this.groqProvider = groqProvider;
         this.geminiProvider = geminiProvider;
+        this.openRouterProvider = openRouterProvider;
         this.apiKeyRepository = apiKeyRepository;
         this.encryptionService = encryptionService;
         this.pendingAiTaskRepository = pendingAiTaskRepository;
         this.restTemplate = restTemplate;
         this.objectMapper = objectMapper;
         this.stringRedisTemplate = stringRedisTemplate;
+    }
+
+    /**
+     * @brief Legacy constructor for testing and backwards compatibility.
+     */
+    public AIBrokerService(
+        GroqProvider groqProvider,
+        GeminiProvider geminiProvider,
+        ApiKeyRepository apiKeyRepository,
+        EncryptionService encryptionService,
+        PendingAiTaskRepository pendingAiTaskRepository,
+        RestTemplate restTemplate,
+        ObjectMapper objectMapper,
+        StringRedisTemplate stringRedisTemplate
+    ) {
+        this(groqProvider, geminiProvider, null, apiKeyRepository, encryptionService, pendingAiTaskRepository, restTemplate, objectMapper, stringRedisTemplate);
     }
 
     /**
@@ -121,13 +145,13 @@ public class AIBrokerService {
         if (customProvider != null) {
             return executeWithUserKey(customProvider, prompt);
         }
-        AIProvider primary = groqProvider.isConfigured() ? groqProvider : geminiProvider;
-        AIProvider secondary = (primary == groqProvider) ? geminiProvider : groqProvider;
+        AIProvider primary = resolvePrimaryProvider(false);
+        AIProvider secondary = resolveSecondaryProvider(primary, false);
         return executeWithFallback(primary, secondary, prompt, user, "TASK_GENERATION");
     }
 
     /**
-     * @brief Evaluates and grades student essay using Gemini (fallback Groq), without caching.
+     * @brief Evaluates and grades student essay using primary (fallback secondary), without caching.
      * @param prompt Essay evaluation rubric prompt.
      * @param user Authenticated student.
      * @return AI evaluation JSON string.
@@ -138,13 +162,13 @@ public class AIBrokerService {
         if (customProvider != null) {
             return executeWithUserKey(customProvider, prompt);
         }
-        AIProvider primary = geminiProvider.isConfigured() ? geminiProvider : groqProvider;
-        AIProvider secondary = (primary == geminiProvider) ? groqProvider : geminiProvider;
+        AIProvider primary = resolvePrimaryProvider(true);
+        AIProvider secondary = resolveSecondaryProvider(primary, true);
         return executeWithFallback(primary, secondary, prompt, user, "ESSAY_SCORING");
     }
 
     /**
-     * @brief Checks and scores grammar exercises using Groq (fallback Gemini).
+     * @brief Checks and scores grammar exercises using primary (fallback secondary).
      * @param prompt Grammar evaluation prompt.
      * @param user Authenticated student.
      * @return AI evaluation JSON string.
@@ -155,9 +179,52 @@ public class AIBrokerService {
         if (customProvider != null) {
             return executeWithUserKey(customProvider, prompt);
         }
-        AIProvider primary = groqProvider.isConfigured() ? groqProvider : geminiProvider;
-        AIProvider secondary = (primary == groqProvider) ? geminiProvider : groqProvider;
+        AIProvider primary = resolvePrimaryProvider(false);
+        AIProvider secondary = resolveSecondaryProvider(primary, false);
         return executeWithFallback(primary, secondary, prompt, user, "GRAMMAR_CHECK");
+    }
+
+    /**
+     * @brief Resolves default primary AI provider prioritizing OpenRouter (if configured), then Groq/Gemini.
+     * @param preferGeminiWhenNoOpenRouter Flag indicating preference for Gemini when OpenRouter is unconfigured.
+     * @return Primary AIProvider instance.
+     */
+    private AIProvider resolvePrimaryProvider(boolean preferGeminiWhenNoOpenRouter) {
+        if (openRouterProvider != null && openRouterProvider.isConfigured()) {
+            return openRouterProvider;
+        }
+        if (preferGeminiWhenNoOpenRouter && geminiProvider != null && geminiProvider.isConfigured()) {
+            return geminiProvider;
+        }
+        if (groqProvider != null && groqProvider.isConfigured()) {
+            return groqProvider;
+        }
+        return geminiProvider;
+    }
+
+    /**
+     * @brief Resolves backup secondary AI provider when primary fails.
+     * @param primary Active primary provider to avoid duplicate fallback.
+     * @param preferGeminiWhenNoOpenRouter Flag indicating preference for Gemini when OpenRouter is unconfigured.
+     * @return Fallback AIProvider instance.
+     */
+    private AIProvider resolveSecondaryProvider(AIProvider primary, boolean preferGeminiWhenNoOpenRouter) {
+        if (preferGeminiWhenNoOpenRouter) {
+            if (primary != geminiProvider && geminiProvider != null && geminiProvider.isConfigured()) {
+                return geminiProvider;
+            }
+            if (primary != groqProvider && groqProvider != null && groqProvider.isConfigured()) {
+                return groqProvider;
+            }
+        } else {
+            if (primary != groqProvider && groqProvider != null && groqProvider.isConfigured()) {
+                return groqProvider;
+            }
+            if (primary != geminiProvider && geminiProvider != null && geminiProvider.isConfigured()) {
+                return geminiProvider;
+            }
+        }
+        return (primary == groqProvider) ? geminiProvider : groqProvider;
     }
 
     /**
@@ -245,6 +312,7 @@ public class AIBrokerService {
             case QWEN -> Optional.of((AIProvider) new QwenProvider(decryptedKey, qwenBaseUrl, modelName, restTemplate, objectMapper));
             case KIMI -> Optional.of((AIProvider) new KimiProvider(decryptedKey, kimiBaseUrl, modelName, restTemplate, objectMapper));
             case ZAI -> Optional.of((AIProvider) new ZaiProvider(decryptedKey, zaiBaseUrl, modelName, restTemplate, objectMapper));
+            case OPENROUTER -> Optional.of((AIProvider) new OpenRouterProvider(decryptedKey, openrouterBaseUrl, modelName, restTemplate, objectMapper));
         };
     }
 

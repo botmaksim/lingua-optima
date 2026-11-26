@@ -15,5 +15,6 @@ public enum AIProvider {
     DEEPSEEK,
     QWEN,
     KIMI,
-    ZAI
+    ZAI,
+    OPENROUTER
 }

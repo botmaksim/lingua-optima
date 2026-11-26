@@ -81,6 +81,7 @@ public class Submission {
      * @brief Executes get effective score operation on Submission.
      */
     public Double getEffectiveScore() {
-        return overrideScore != null ? overrideScore : aiScore;
+        Double raw = overrideScore != null ? overrideScore : aiScore;
+        return raw != null ? Math.max(0.0, Math.min(100.0, raw)) : null;
     }
 }

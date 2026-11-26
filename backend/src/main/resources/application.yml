@@ -88,6 +88,10 @@ app:
     zai:
       api-key: ${ZAI_API_KEY:mock-zai-key}
       base-url: ${ZAI_BASE_URL:https://open.bigmodel.cn/api/paas/v4}
+    openrouter:
+      api-key: ${OPENROUTER_API_KEY:mock-openrouter-key}
+      base-url: ${OPENROUTER_BASE_URL:https://openrouter.ai/api/v1}
+      model: ${OPENROUTER_MODEL:nvidia/nemotron-3.5-lightning:free}
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:*,https://*}
   pricing:

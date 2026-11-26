@@ -1,4 +1,5 @@
 import { axiosInstance } from './axiosInstance';
+import { AIProviderType } from '../constants/aiModels';
 
 /**
  * @file apiKeyApi.ts
@@ -11,7 +12,7 @@ import { axiosInstance } from './axiosInstance';
  */
 export interface ApiKeyItem {
   id: string;
-  provider: 'GROQ' | 'GEMINI' | 'OPENAI' | 'ANTHROPIC' | 'DEEPSEEK' | 'QWEN' | 'KIMI';
+  provider: AIProviderType;
   modelName?: string;
   createdAt: string;
 }
