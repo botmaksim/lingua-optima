@@ -31,6 +31,8 @@ import {
   Shuffle,
   ArrowRight,
   GripVertical,
+  Save,
+  Edit3,
 } from 'lucide-react';
 import { groupApi } from '../../api/groupApi';
 import { taskApi } from '../../api/taskApi';
@@ -132,6 +134,8 @@ export const ConfigureTask: React.FC = () => {
   const [concurrentConflict, setConcurrentConflict] = useState<boolean>(false);
   const [isTakingOver, setIsTakingOver] = useState<boolean>(false);
   const [pendingAction, setPendingAction] = useState<'preview' | 'template' | 'deploy' | null>(null);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [isUpdatingTask, setIsUpdatingTask] = useState<boolean>(false);
 
   // Saved curriculum sets from library
   const [savedRules, setSavedRules] = useState<CustomCurriculumEntry[]>([]);
@@ -241,6 +245,42 @@ export const ConfigureTask: React.FC = () => {
       .then(setSavedVocabSets)
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const editTaskId = searchParams.get('editTaskId') || searchParams.get('taskId');
+    if (editTaskId) {
+      setEditingTaskId(editTaskId);
+      setIsLoading(true);
+      taskApi
+        .getTaskById(editTaskId)
+        .then((task) => {
+          setPreviewTask(task);
+          if (task.cefrLevel) setCefrLevel(task.cefrLevel);
+          if (task.grammarTopic) setGrammarTopic(task.grammarTopic);
+          if (task.domain) setDomain(task.domain);
+          if (task.type) setTaskType(task.type);
+          if (task.difficulty) setDifficulty(task.difficulty);
+          if (task.totalPoints) setTotalPoints(task.totalPoints);
+          if (task.questions && task.questions.length > 0) {
+            setNumberOfQuestions(task.questions.length);
+          }
+          if (task.dueDate) setDueDate(task.dueDate.slice(0, 16));
+          if (task.maxAttempts != null) setMaxAttempts(task.maxAttempts);
+          setGenerationMode('DETAILED');
+        })
+        .catch((err) => {
+          console.error('Failed to load task for editing:', err);
+          addToast({
+            type: 'error',
+            title: 'Load Failed',
+            message: 'Failed to load task details for editing.',
+          });
+        })
+        .finally(() => {
+          setIsLoading(false);
+        });
+    }
+  }, [searchParams]);
 
   const handleSaveRuleToLibrary = async () => {
     if (!customRule.trim()) return;
@@ -886,6 +926,56 @@ export const ConfigureTask: React.FC = () => {
   };
 
   /**
+   * @brief Updates an existing assignment in place without deploying a duplicate.
+   */
+  const handleUpdateTask = async () => {
+    if (!editingTaskId || !previewTask) return;
+    setIsUpdatingTask(true);
+    setStatusMessage(null);
+    try {
+      const customReq: CreateCustomTaskRequest = {
+        cefrLevel: previewTask.cefrLevel || cefrLevel,
+        grammarTopic: previewTask.grammarTopic || grammarTopic,
+        domain: previewTask.domain || domain,
+        taskType: previewTask.type || taskType,
+        difficulty: previewTask.difficulty || difficulty,
+        totalPoints: previewTask.totalPoints || totalPoints,
+        content: previewTask.content,
+        questions: (previewTask.questions || []).map((q, idx) => ({
+          questionOrder: idx + 1,
+          questionText: q.questionText,
+          correctAnswer: q.correctAnswer,
+          options: q.options || [],
+          difficulty: q.difficulty || 1,
+          points: q.points || 10,
+          grammarRule: q.grammarRule || '',
+        })),
+        dueDate: dueDate || undefined,
+        maxAttempts,
+      };
+
+      const updated = await taskApi.updateTask(editingTaskId, customReq);
+      setPreviewTask(updated);
+      addToast({
+        type: 'success',
+        title: 'Assignment Updated',
+        message: 'The assignment questions and configuration have been updated successfully without redeploying!',
+      });
+      setStatusMessage('Assignment successfully updated without redeploying!');
+    } catch (err: any) {
+      const errMsg = err.response?.data?.message || 'Failed to update assignment.';
+      addToast({
+        type: 'error',
+        title: 'Update Failed',
+        message: errMsg,
+      });
+      setStatusMessage(errMsg);
+    } finally {
+      setIsUpdatingTask(false);
+    }
+  };
+
+  /**
    * @brief Forcefully transfers AI generation control to current device and retries pending action.
    */
   const handleTakeoverAndProceed = async () => {
@@ -916,12 +1006,14 @@ export const ConfigureTask: React.FC = () => {
     }
   };
 
-  // Keyboard shortcuts: Ctrl+Enter (Deploy), Ctrl+P (Preview) & Ctrl+S (Save Template)
+  // Keyboard shortcuts: Ctrl+Enter (Deploy), Ctrl+P (Preview) & Ctrl+S (Save Changes / Template)
   useEffect(() => {
     const handleConfigureKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
-        if (previewTask && previewTask.questions && previewTask.questions.length > 0) {
+        if (editingTaskId) {
+          handleUpdateTask();
+        } else if (previewTask && previewTask.questions && previewTask.questions.length > 0) {
           handleDeploy();
         } else {
           handlePreview();
@@ -931,23 +1023,29 @@ export const ConfigureTask: React.FC = () => {
         handlePreview();
       } else if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'ы')) {
         e.preventDefault();
-        handleSaveTemplate();
+        if (editingTaskId) {
+          handleUpdateTask();
+        } else {
+          handleSaveTemplate();
+        }
       }
     };
 
     window.addEventListener('keydown', handleConfigureKeyDown);
     return () => window.removeEventListener('keydown', handleConfigureKeyDown);
-  }, [previewTask, selectedGroupIds, grammarTopic, cefrLevel, taskType, difficulty, totalPoints, dueDate, maxAttempts, provider, modelName]);
+  }, [editingTaskId, previewTask, selectedGroupIds, grammarTopic, cefrLevel, taskType, difficulty, totalPoints, dueDate, maxAttempts, provider, modelName]);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-            Configure & Deploy Task
+            {editingTaskId ? 'Edit Assignment' : 'Configure & Deploy Task'}
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Design custom exercises, inject syllabus rules, and deploy assignments to student cohorts.
+            {editingTaskId
+              ? 'Customize questions, answer choices, and scoring for this assignment without redeploying.'
+              : 'Design custom exercises, inject syllabus rules, and deploy assignments to student cohorts.'}
           </p>
         </div>
 
@@ -1648,18 +1746,33 @@ export const ConfigureTask: React.FC = () => {
                   </kbd>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={handleDeploy}
-                  disabled={isLoading}
-                  className="flex-1 flex items-center justify-center space-x-2 py-3 px-5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold transition shadow-md shadow-indigo-100 disabled:opacity-50"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>Deploy to Students</span>
-                  <kbd className="kbd-shortcut hidden md:inline-block px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono font-bold ml-1">
-                    Ctrl+Enter
-                  </kbd>
-                </button>
+                {editingTaskId ? (
+                  <button
+                    type="button"
+                    onClick={handleUpdateTask}
+                    disabled={isUpdatingTask || isLoading}
+                    className="flex-1 flex items-center justify-center space-x-2 py-3 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-md shadow-emerald-100 disabled:opacity-50"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>{isUpdatingTask ? 'Saving Changes...' : 'Save Task Changes'}</span>
+                    <kbd className="kbd-shortcut hidden md:inline-block px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono font-bold ml-1">
+                      Ctrl+S
+                    </kbd>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleDeploy}
+                    disabled={isLoading}
+                    className="flex-1 flex items-center justify-center space-x-2 py-3 px-5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold transition shadow-md shadow-indigo-100 disabled:opacity-50"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>Deploy to Students</span>
+                    <kbd className="kbd-shortcut hidden md:inline-block px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono font-bold ml-1">
+                      Ctrl+Enter
+                    </kbd>
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -1686,23 +1799,46 @@ export const ConfigureTask: React.FC = () => {
         <div className="w-full lg:min-w-0 flex-1 space-y-4 mt-6 lg:mt-0">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider">
-              Live Preview & Customizer
+              {editingTaskId ? 'Edit Assignment Questions' : 'Live Preview & Customizer'}
             </h2>
-            {previewTask && (
+            {editingTaskId ? (
               <button
                 type="button"
-                onClick={handlePreview}
-                disabled={isLoading}
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
+                onClick={handleUpdateTask}
+                disabled={isUpdatingTask || isLoading}
+                className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs disabled:opacity-50"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-                <span>Regenerate</span>
+                <Save className="w-3.5 h-3.5" />
+                <span>{isUpdatingTask ? 'Saving...' : 'Save Task Changes'}</span>
               </button>
+            ) : (
+              previewTask && (
+                <button
+                  type="button"
+                  onClick={handlePreview}
+                  disabled={isLoading}
+                  className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+                  <span>Regenerate</span>
+                </button>
+              )
             )}
           </div>
 
           {previewTask ? (
             <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm space-y-6">
+              {editingTaskId && (
+                <div className="p-4 rounded-2xl bg-amber-50/90 border border-amber-200/80 flex items-start gap-3 text-xs text-amber-900">
+                  <Edit3 className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="font-bold">Editing Existing Assignment</p>
+                    <p className="text-amber-700 text-[11px] leading-relaxed">
+                      You are editing this assignment directly. Modify questions, choices, explanations, points, or order below, then click <strong>"Save Task Changes"</strong> to save without redeploying.
+                    </p>
+                  </div>
+                </div>
+              )}
               {/* Header Badges & Total Points Toolbar */}
               <div className="space-y-3 pb-4 border-b border-slate-100">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2102,18 +2238,33 @@ export const ConfigureTask: React.FC = () => {
                   </kbd>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={handleDeploy}
-                  disabled={isLoading}
-                  className="flex-1 flex items-center justify-center space-x-2 py-2.5 px-5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold transition shadow-md shadow-indigo-100 disabled:opacity-50"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>Deploy Edited Task</span>
-                  <kbd className="kbd-shortcut hidden md:inline-block px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono font-bold ml-1">
-                    Ctrl+Enter
-                  </kbd>
-                </button>
+                {editingTaskId ? (
+                  <button
+                    type="button"
+                    onClick={handleUpdateTask}
+                    disabled={isUpdatingTask || isLoading}
+                    className="flex-1 flex items-center justify-center space-x-2 py-2.5 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-md shadow-emerald-100 disabled:opacity-50"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>{isUpdatingTask ? 'Saving Changes...' : 'Save Task Changes'}</span>
+                    <kbd className="kbd-shortcut hidden md:inline-block px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono font-bold ml-1">
+                      Ctrl+S
+                    </kbd>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleDeploy}
+                    disabled={isLoading}
+                    className="flex-1 flex items-center justify-center space-x-2 py-2.5 px-5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold transition shadow-md shadow-indigo-100 disabled:opacity-50"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>Deploy Edited Task</span>
+                    <kbd className="kbd-shortcut hidden md:inline-block px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono font-bold ml-1">
+                      Ctrl+Enter
+                    </kbd>
+                  </button>
+                )}
               </div>
             </div>
           ) : (

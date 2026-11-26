@@ -347,6 +347,172 @@ public class TaskService {
     }
 
     /**
+     * @brief Clones an existing task as an educator template in the teacher's personal library.
+     * @param taskId Unique identifier of the task to clone.
+     * @param teacher Authenticated educator.
+     * @return Persisted template TaskResponse.
+     * @throws ForbiddenException if user is not an educator or admin.
+     * @throws ResourceNotFoundException if task does not exist.
+     */
+    @Transactional
+    public TaskResponse cloneTaskAsTemplate(UUID taskId, User teacher) {
+        if (teacher.getRole() != Role.TEACHER && teacher.getRole() != Role.ADMIN) {
+            throw new ForbiddenException("Only educators can save tasks as templates.");
+        }
+        Task original = taskRepository.findById(taskId)
+            .orElseThrow(() -> new ResourceNotFoundException("Task not found: " + taskId));
+
+        Task template = Task.builder()
+            .type(original.getType())
+            .cefrLevel(original.getCefrLevel())
+            .grammarTopic(original.getGrammarTopic())
+            .domain(original.getDomain())
+            .difficulty(original.getDifficulty())
+            .totalPoints(original.getTotalPoints())
+            .content(original.getContent())
+            .answerKey(original.getAnswerKey())
+            .createdBy(teacher)
+            .isTemplate(true)
+            .createdAt(LocalDateTime.now())
+            .build();
+
+        List<TaskQuestion> clonedQuestions = new ArrayList<>();
+        if (original.getQuestions() != null) {
+            for (TaskQuestion q : original.getQuestions()) {
+                clonedQuestions.add(TaskQuestion.builder()
+                    .task(template)
+                    .questionOrder(q.getQuestionOrder())
+                    .questionText(q.getQuestionText())
+                    .correctAnswer(q.getCorrectAnswer())
+                    .optionsJson(q.getOptionsJson())
+                    .difficulty(q.getDifficulty())
+                    .points(q.getPoints())
+                    .grammarRule(q.getGrammarRule())
+                    .build());
+            }
+        }
+        template.setQuestions(clonedQuestions);
+        Task saved = taskRepository.save(template);
+        return TaskResponse.fromEntity(saved);
+    }
+
+    /**
+     * @brief Updates an existing task's questions, content, and metadata without re-deploying.
+     * @param taskId Unique identifier of the task to update.
+     * @param request Updated task configuration payload.
+     * @param teacher Authenticated educator.
+     * @return Updated TaskResponse.
+     * @throws ForbiddenException if user is not an educator or admin.
+     * @throws ResourceNotFoundException if task does not exist.
+     */
+    @Transactional
+    @lombok.SneakyThrows
+    public TaskResponse updateTask(UUID taskId, CreateCustomTaskRequest request, User teacher) {
+        if (teacher.getRole() != Role.TEACHER && teacher.getRole() != Role.ADMIN) {
+            throw new ForbiddenException("Only educators can update tasks.");
+        }
+        Task task = taskRepository.findById(taskId)
+            .orElseThrow(() -> new ResourceNotFoundException("Task not found: " + taskId));
+
+        if (request.getCefrLevel() != null) {
+            subscriptionService.validateCefrLevelAccess(teacher, request.getCefrLevel());
+            task.setCefrLevel(request.getCefrLevel());
+        }
+        if (request.getGrammarTopic() != null && !request.getGrammarTopic().isBlank()) {
+            task.setGrammarTopic(request.getGrammarTopic().trim());
+        }
+        if (request.getDomain() != null && !request.getDomain().isBlank()) {
+            task.setDomain(request.getDomain().trim());
+        }
+        if (request.getDifficulty() != null) {
+            task.setDifficulty(request.getDifficulty());
+        }
+        if (request.getContent() != null) {
+            task.setContent(request.getContent().trim());
+        }
+
+        int sumPoints = 0;
+        if (request.getQuestions() != null) {
+            for (CustomQuestionRequest qReq : request.getQuestions()) {
+                sumPoints += qReq.getPoints() > 0 ? qReq.getPoints() : 10;
+            }
+        }
+        int effectiveTotal = (request.getTotalPoints() != null && request.getTotalPoints() > 0)
+            ? request.getTotalPoints()
+            : (sumPoints > 0 ? sumPoints : (task.getTotalPoints() != null ? task.getTotalPoints() : 100));
+        task.setTotalPoints(effectiveTotal);
+
+        if (request.getQuestions() != null && !request.getQuestions().isEmpty()) {
+            List<Map<String, Object>> answerKeyList = new ArrayList<>();
+            task.getQuestions().clear();
+            int order = 1;
+            for (CustomQuestionRequest qReq : request.getQuestions()) {
+                int currentOrder = qReq.getQuestionOrder() > 0 ? qReq.getQuestionOrder() : order++;
+                String optionsJson = "[]";
+                if (qReq.getOptions() != null && !qReq.getOptions().isEmpty() &&
+                    task.getType() != TaskType.REWRITE && task.getType() != TaskType.OPEN_BRACKETS) {
+                    optionsJson = objectMapper.writeValueAsString(qReq.getOptions());
+                }
+
+                int diffVal = qReq.getDifficulty() > 0 ? qReq.getDifficulty() : 2;
+                int qPoints = qReq.getPoints() > 0 ? qReq.getPoints() : Math.max(1, effectiveTotal / Math.max(1, request.getQuestions().size()));
+                String ruleVal = (qReq.getGrammarRule() != null && !qReq.getGrammarRule().isBlank())
+                    ? qReq.getGrammarRule().trim()
+                    : task.getGrammarTopic();
+
+                TaskQuestion tq = TaskQuestion.builder()
+                    .task(task)
+                    .questionOrder(currentOrder)
+                    .questionText(qReq.getQuestionText().trim())
+                    .correctAnswer(qReq.getCorrectAnswer().trim())
+                    .optionsJson(optionsJson)
+                    .difficulty(diffVal)
+                    .points(qPoints)
+                    .grammarRule(ruleVal)
+                    .build();
+                task.getQuestions().add(tq);
+
+                Map<String, Object> akItem = new HashMap<>();
+                akItem.put("questionOrder", currentOrder);
+                akItem.put("correctOption", qReq.getCorrectAnswer().trim());
+                akItem.put("correctAnswer", qReq.getCorrectAnswer().trim());
+                answerKeyList.add(akItem);
+            }
+
+            if (task.getType() == TaskType.ESSAY) {
+                Map<String, String> essayMeta = new LinkedHashMap<>();
+                essayMeta.put("topic", task.getGrammarTopic());
+                if (request.getCustomRule() != null && !request.getCustomRule().isBlank()) {
+                    essayMeta.put("targetRule", request.getCustomRule().trim());
+                }
+                if (request.getCustomVocabulary() != null && !request.getCustomVocabulary().isBlank()) {
+                    essayMeta.put("targetVocabulary", request.getCustomVocabulary().trim());
+                }
+                task.setAnswerKey(objectMapper.writeValueAsString(essayMeta));
+            } else {
+                boolean hasExtraMeta = (request.getCustomVocabulary() != null && !request.getCustomVocabulary().isBlank())
+                    || (request.getCustomRule() != null && !request.getCustomRule().isBlank());
+                if (hasExtraMeta) {
+                    Map<String, Object> wrapper = new LinkedHashMap<>();
+                    wrapper.put("answers", answerKeyList);
+                    if (request.getCustomVocabulary() != null && !request.getCustomVocabulary().isBlank()) {
+                        wrapper.put("targetVocabulary", request.getCustomVocabulary().trim());
+                    }
+                    if (request.getCustomRule() != null && !request.getCustomRule().isBlank()) {
+                        wrapper.put("targetRule", request.getCustomRule().trim());
+                    }
+                    task.setAnswerKey(objectMapper.writeValueAsString(wrapper));
+                } else {
+                    task.setAnswerKey(objectMapper.writeValueAsString(answerKeyList));
+                }
+            }
+        }
+
+        Task saved = taskRepository.save(task);
+        return TaskResponse.fromEntity(saved);
+    }
+
+    /**
      * @brief Constructs an AI task generation prompt applying safe defaults for optional parameters.
      * @param params Task generation parameters.
      * @return Formatted prompt string for the AI provider.

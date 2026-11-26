@@ -51,6 +51,27 @@ export const taskApi = {
   },
 
   /**
+   * @brief Clones an existing task into the teacher's personal templates catalog.
+   * @param taskId Unique identifier of the task.
+   * @return Promise resolving to cloned template Task object.
+   */
+  saveTaskAsTemplate: async (taskId: string): Promise<Task> => {
+    const res = await axiosInstance.post<Task>(`/tasks/${taskId}/save-template`);
+    return res.data;
+  },
+
+  /**
+   * @brief Updates questions, content, and scoring of an existing task.
+   * @param taskId Unique identifier of the task to update.
+   * @param request Update specification payload.
+   * @return Promise resolving to updated Task object.
+   */
+  updateTask: async (taskId: string, request: CreateCustomTaskRequest): Promise<Task> => {
+    const res = await axiosInstance.put<Task>(`/tasks/${taskId}`, request);
+    return res.data;
+  },
+
+  /**
    * @brief Forcefully transfers AI generation control to the caller's device.
    * @return Promise resolving to status message.
    */

@@ -136,6 +136,38 @@ public class TaskController {
     }
 
     /**
+     * @brief Clones an existing task as an educator template in the teacher's personal library.
+     *
+     * @param taskId Identifier of task to clone as template.
+     * @param teacher Authenticated educator principal.
+     * @return HTTP 200 with saved template TaskResponse.
+     */
+    @PostMapping("/{id}/save-template")
+    public ResponseEntity<TaskResponse> cloneTaskAsTemplate(
+        @PathVariable("id") UUID taskId,
+        @AuthenticationPrincipal User teacher
+    ) {
+        return ResponseEntity.ok(taskService.cloneTaskAsTemplate(taskId, teacher));
+    }
+
+    /**
+     * @brief Updates questions, content, and scoring of an existing task.
+     *
+     * @param taskId Identifier of task to update.
+     * @param request Update specification with questions.
+     * @param teacher Authenticated educator principal.
+     * @return HTTP 200 with updated TaskResponse.
+     */
+    @PutMapping("/{id}")
+    public ResponseEntity<TaskResponse> updateTask(
+        @PathVariable("id") UUID taskId,
+        @Valid @RequestBody CreateCustomTaskRequest request,
+        @AuthenticationPrincipal User teacher
+    ) {
+        return ResponseEntity.ok(taskService.updateTask(taskId, request, teacher));
+    }
+
+    /**
      * @brief Deploys and assigns an existing task to designated student cohorts.
      *
      * @param taskId Identifier of task to assign.

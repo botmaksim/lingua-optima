@@ -592,6 +592,72 @@ describe('ConfigureTask component', () => {
     expect(await screen.findByText(/Deploying simultaneously to/i)).toBeInTheDocument();
     expect(screen.getByText(/25 students total/i)).toBeInTheDocument();
   });
+
+  it('preloads existing assignment when editTaskId is provided and updates in place', async () => {
+    const { groupApi } = await import('../api/groupApi');
+    const { taskApi } = await import('../api/taskApi');
+    const { apiKeyApi } = await import('../api/apiKeyApi');
+    const { ConfigureTask } = await import('../components/teacher/ConfigureTask');
+
+    vi.spyOn(apiKeyApi, 'getKeys').mockResolvedValue([]);
+    vi.spyOn(groupApi, 'getGroups').mockResolvedValue([{ id: 'g1', name: 'Cohort Alpha', studentCount: 10 }] as any);
+    vi.spyOn(taskApi, 'getTopicsCatalog').mockResolvedValue({
+      topicsByLevel: { B1: ['Past Simple'] },
+      mixedTopicsByLevel: {},
+      crossLevelTopics: [],
+      domains: ['Everyday Life'],
+    } as any);
+
+    const mockTask = {
+      id: 'task-edit-123',
+      type: 'MCQ',
+      cefrLevel: 'B1',
+      grammarTopic: 'Past Simple',
+      domain: 'Everyday Life',
+      difficulty: 'MEDIUM',
+      totalPoints: 100,
+      content: 'Choose the correct form',
+      answerKey: '{"1":"went"}',
+      questions: [
+        {
+          id: 'q-edit-1',
+          questionOrder: 1,
+          questionText: 'She went home.',
+          correctAnswer: 'went',
+          options: ['go', 'went'],
+          difficulty: 1,
+          points: 100,
+          grammarRule: 'Rule 1',
+        },
+      ],
+    };
+
+    vi.spyOn(taskApi, 'getTaskById').mockResolvedValue(mockTask as any);
+    const updateSpy = vi.spyOn(taskApi, 'updateTask').mockResolvedValue({
+      ...mockTask,
+      content: 'Updated content',
+    } as any);
+
+    render(
+      <MemoryRouter initialEntries={['/teacher/configure?editTaskId=task-edit-123']}>
+        <ConfigureTask />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Edit Assignment')).toBeInTheDocument();
+    expect(screen.getByText('Editing Existing Assignment')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('She went home.')).toBeInTheDocument();
+
+    const saveChangesBtn = screen.getAllByRole('button', { name: /save task changes/i })[0];
+    fireEvent.click(saveChangesBtn);
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith('task-edit-123', expect.objectContaining({
+        cefrLevel: 'B1',
+        grammarTopic: 'Past Simple',
+      }));
+    });
+  });
 });
 
 describe('Student account renaming', () => {
@@ -934,6 +1000,69 @@ describe('StudentGroups component', () => {
         targetGroupId: 'grp-2',
         keepInSource: false,
       }));
+    });
+  });
+
+  it('saves cohort assignment to personal library as template and provides edit action', async () => {
+    const { groupApi } = await import('../api/groupApi');
+    const { taskApi } = await import('../api/taskApi');
+    const { StudentGroups } = await import('../components/teacher/StudentGroups');
+
+    vi.spyOn(groupApi, 'getGroups').mockResolvedValue([
+      { id: 'grp-1', name: 'Cohort One', studentCount: 5, createdAt: '2026-10-01T00:00:00Z' },
+    ] as any);
+
+    vi.spyOn(groupApi, 'getGroupDetails').mockResolvedValue({
+      id: 'grp-1',
+      name: 'Cohort One',
+      studentCount: 5,
+      createdAt: '2026-10-01T00:00:00Z',
+      students: [],
+      pendingStudents: [],
+    } as any);
+
+    vi.spyOn(groupApi, 'getGroupTasks').mockResolvedValue([
+      {
+        taskId: 't-202',
+        type: 'MCQ',
+        cefrLevel: 'B2',
+        grammarTopic: 'Conditionals',
+        domain: 'Workplace',
+        totalPoints: 100,
+        assignedStudentCount: 5,
+        completedStudentCount: 3,
+        avgScore: 82,
+        createdAt: '2026-10-10T00:00:00Z',
+      },
+    ] as any);
+
+    const saveTemplateSpy = vi.spyOn(taskApi, 'saveTaskAsTemplate').mockResolvedValue({
+      id: 'template-202',
+      isTemplate: true,
+    } as any);
+
+    render(
+      <MemoryRouter>
+        <StudentGroups />
+      </MemoryRouter>
+    );
+
+    // Switch to Assigned Tasks
+    const tasksTabBtn = await screen.findByRole('button', { name: /assigned tasks/i });
+    fireEvent.click(tasksTabBtn);
+
+    expect(await screen.findByText('Conditionals')).toBeInTheDocument();
+
+    // Verify Edit Task button is present
+    const editBtn = screen.getByRole('button', { name: /edit task/i });
+    expect(editBtn).toBeInTheDocument();
+
+    // Click Save to Library
+    const saveLibBtn = screen.getByRole('button', { name: /save to library/i });
+    fireEvent.click(saveLibBtn);
+
+    await waitFor(() => {
+      expect(saveTemplateSpy).toHaveBeenCalledWith('t-202');
     });
   });
 });

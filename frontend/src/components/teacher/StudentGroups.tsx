@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Plus,
   Trash2,
@@ -25,9 +25,11 @@ import {
   Lock,
   ArrowRightLeft,
   BookOpen,
+  Bookmark,
 } from 'lucide-react';
 import { groupApi } from '../../api/groupApi';
 import { userApi } from '../../api/userApi';
+import { taskApi } from '../../api/taskApi';
 import { Group, GroupTask } from '../../types/group';
 import { User, CefrLevel } from '../../types/user';
 import { CefrBadge } from '../common/CefrBadge';
@@ -43,11 +45,13 @@ const CEFR_ORDER: Record<string, number> = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, 
  * @return JSX cohort management view.
  */
 export const StudentGroups: React.FC = () => {
+  const navigate = useNavigate();
   const { addToast } = useNotificationStore();
   const { openUpgradeWall } = useUIStore();
   const [groups, setGroups] = useState<Group[]>([]);
   const [selectedGroup, setSelectedGroup] = useState<Group | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [savingTemplateId, setSavingTemplateId] = useState<string | null>(null);
 
   // Cohort creation
   const [newGroupName, setNewGroupName] = useState('');
@@ -126,6 +130,38 @@ export const StudentGroups: React.FC = () => {
     } finally {
       setIsLoadingTasks(false);
     }
+  };
+
+  /**
+   * @brief Clones a cohort assignment into the teacher's personal library as a template.
+   * @param taskId Task identifier.
+   */
+  const handleSaveToLibrary = async (taskId: string) => {
+    setSavingTemplateId(taskId);
+    try {
+      await taskApi.saveTaskAsTemplate(taskId);
+      addToast({
+        type: 'success',
+        title: 'Template Saved',
+        message: 'Assignment successfully saved to your personal curriculum library!',
+      });
+    } catch (err: any) {
+      addToast({
+        type: 'error',
+        title: 'Save Failed',
+        message: err?.response?.data?.message || 'Failed to save assignment as personal template.',
+      });
+    } finally {
+      setSavingTemplateId(null);
+    }
+  };
+
+  /**
+   * @brief Opens a cohort task in the configure studio for customization without immediate redeployment.
+   * @param taskId Task identifier.
+   */
+  const handleEditTask = (taskId: string) => {
+    navigate(`/teacher/configure?editTaskId=${taskId}`);
   };
 
   /**
@@ -1096,11 +1132,32 @@ export const StudentGroups: React.FC = () => {
                           </span>
                         </div>
 
-                        <div className="flex items-center space-x-2 self-start sm:self-auto">
+                        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                          <button
+                            type="button"
+                            onClick={() => handleEditTask(t.taskId)}
+                            className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition shadow-xs"
+                            title="Open in studio to edit questions and settings without redeploying"
+                          >
+                            <Edit3 className="w-3.5 h-3.5 text-slate-500" />
+                            <span>Edit Task</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleSaveToLibrary(t.taskId)}
+                            disabled={savingTemplateId === t.taskId}
+                            className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold transition shadow-xs disabled:opacity-50"
+                            title="Save this assignment to your personal library as a reusable template"
+                          >
+                            <Bookmark className="w-3.5 h-3.5" />
+                            <span>{savingTemplateId === t.taskId ? 'Saving...' : 'Save to Library'}</span>
+                          </button>
+
                           <button
                             type="button"
                             onClick={() => handleOpenTransferModal(t)}
-                            className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-primary text-xs font-bold transition shadow-sm"
+                            className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-primary text-xs font-bold transition shadow-xs"
                             title="Move or copy this assignment to another cohort group"
                           >
                             <ArrowRightLeft className="w-3.5 h-3.5" />

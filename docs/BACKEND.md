@@ -37,6 +37,8 @@ This is a comprehensive guide to the server-side (Backend) architecture of the L
 13. **Task Repeatability for Mastery:** In line with deliberate practice pedagogy, tasks remain permanently replayable in the catalog. After submission, historical scores are recorded, but students can retry any task at any time to turn weaknesses into strengths.
 14. **Teacher Override Mastery Integrity (`adjustFromOverride`):** When an educator reviews and overrides a student's homework grade in `SubmissionService.overrideScore`, the student's attempt counter in `ProgressRecord` is preserved (not doubled). The error counter is adjusted by the delta $\Delta = \text{newErrors} - \text{oldErrors}$, correctly recalculating topic mastery without artificial attempt inflation.
 15. **Sentence AI Explainer Endpoint (`POST /api/tasks/explain-sentence`):** Provides pedagogical, real-time sentence explanations containing natural Russian translation, grammatical tense and syntactic breakdown, key vocabulary, and focused explanations without AI filler.
+16. **Cohort Task Library Cloning (`POST /api/tasks/{id}/save-template`):** Allows educators to clone any active or cohort-assigned task into their personal curriculum catalog as a reusable template (`isTemplate = true`), deep-copying all questions, choices, rules, and answer keys.
+17. **Task Studio Live In-Place Editing (`PUT /api/tasks/{id}`):** Allows educators to customize and update existing assignments in place without redeploying. Reconstructs questions and answer keys directly while preserving existing student progress relationships.
 
 ---
 
@@ -287,6 +289,8 @@ Reference table of all backend endpoints, required roles, request payloads, and 
 | **Task** | POST | `/api/tasks/generate-multi` | Yes | TEACHER | `TaskParamsRequest` | `List<TaskAssignmentResponse>` | Generate a task once and batch-distribute individual scoped assignments simultaneously across multiple teacher cohorts |
 | **Task** | POST | `/api/tasks/preview` | Yes | ALL | `TaskParamsRequest` | `TaskResponse` | Preview an AI-generated task without persisting (including reading comprehension passages and questions) |
 | **Task** | POST | `/api/tasks/template` | Yes | TEACHER | `TaskParamsRequest` | `TaskResponse` | Save a task as a reusable template |
+| **Task** | POST | `/api/tasks/{id}/save-template` | Yes | TEACHER | — | `TaskResponse` | Clone an existing cohort task into the teacher's personal curriculum template catalog |
+| **Task** | PUT | `/api/tasks/{id}` | Yes | TEACHER | `CreateCustomTaskRequest` | `TaskResponse` | Update an existing task's configuration, metadata, questions, and points in place without redeploying |
 | **Task** | POST | `/api/tasks/{id}/assign` | Yes | TEACHER | `AssignTaskRequest` | 200 OK | Assign a task to student groups with custom point budgets and attempt limits |
 | **Session** | POST | `/api/sessions/start` | Yes | STUDENT, TEACHER | `StartSessionRequest` (`assignmentId` or `taskId`) | `SessionStateResponse` | Start an adaptive test session (auto-creates assignment if needed) |
 | **Session** | GET | `/api/sessions/active` | Yes | STUDENT, TEACHER | — | `SessionStateResponse` | Retrieve the active unfinished session (resume) |

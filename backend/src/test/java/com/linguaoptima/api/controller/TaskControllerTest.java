@@ -116,6 +116,34 @@ class TaskControllerTest {
     }
 
     /**
+     * @brief Verifies unit test scenario: clone task as template.
+     */
+    @Test
+    void testCloneTaskAsTemplate() {
+        UUID taskId = UUID.randomUUID();
+        when(taskService.cloneTaskAsTemplate(taskId, user)).thenReturn(taskResponse);
+
+        ResponseEntity<com.linguaoptima.api.dto.response.TaskResponse> res = taskController.cloneTaskAsTemplate(taskId, user);
+        assertEquals(HttpStatus.OK, res.getStatusCode());
+        assertEquals(taskResponse, res.getBody());
+    }
+
+    /**
+     * @brief Verifies unit test scenario: update task.
+     */
+    @Test
+    void testUpdateTask() {
+        UUID taskId = UUID.randomUUID();
+        com.linguaoptima.api.dto.request.CreateCustomTaskRequest req =
+            com.linguaoptima.api.dto.request.CreateCustomTaskRequest.builder().build();
+        when(taskService.updateTask(taskId, req, user)).thenReturn(taskResponse);
+
+        ResponseEntity<com.linguaoptima.api.dto.response.TaskResponse> res = taskController.updateTask(taskId, req, user);
+        assertEquals(HttpStatus.OK, res.getStatusCode());
+        assertEquals(taskResponse, res.getBody());
+    }
+
+    /**
      * @brief Verifies unit test scenario: takeover generation.
      */
     @Test

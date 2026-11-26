@@ -96,6 +96,7 @@ class TaskServiceTest {
 
     private User studentUser;
     private User teacherUser;
+    private User adminUser;
 
     @BeforeEach
     void setUp() {
@@ -112,6 +113,13 @@ class TaskServiceTest {
             .fullName("Teacher Alice")
             .role(Role.TEACHER)
             .cefrLevel(CefrLevel.C1)
+            .build();
+
+        adminUser = User.builder()
+            .id(UUID.randomUUID())
+            .email("admin@lingua.com")
+            .role(Role.ADMIN)
+            .cefrLevel(CefrLevel.C2)
             .build();
 
         lenient().when(pricingProperties.getTierConfig(any())).thenReturn(
@@ -2218,6 +2226,244 @@ class TaskServiceTest {
         assertNotNull(saved.getAnswerKey());
         assertTrue(saved.getAnswerKey().contains("State your thesis clearly"));
         assertTrue(saved.getAnswerKey().contains("moreover, furthermore"));
+    }
+
+    @Test
+    void testCloneTaskAsTemplate_Success() {
+        UUID taskId = UUID.randomUUID();
+        Task original = Task.builder()
+            .id(taskId)
+            .type(TaskType.OPEN_BRACKETS)
+            .cefrLevel(CefrLevel.B2)
+            .grammarTopic("Participles")
+            .domain("Literature")
+            .difficulty(DifficultyLevel.HARD)
+            .totalPoints(100)
+            .content("Put the verbs in brackets...")
+            .answerKey("[{\"questionOrder\":1,\"correctAnswer\":\"Having written\"}]")
+            .isTemplate(false)
+            .questions(new ArrayList<>(List.of(
+                TaskQuestion.builder()
+                    .questionOrder(1)
+                    .questionText("(to write) the letter...")
+                    .correctAnswer("Having written")
+                    .optionsJson("[]")
+                    .difficulty(3)
+                    .points(10)
+                    .grammarRule("Perfect Participle")
+                    .build()
+            )))
+            .build();
+
+        when(taskRepository.findById(taskId)).thenReturn(Optional.of(original));
+        when(taskRepository.save(any(Task.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TaskResponse res = taskService.cloneTaskAsTemplate(taskId, teacherUser);
+
+        assertNotNull(res);
+        assertTrue(res.isTemplate());
+        assertEquals("Participles", res.getGrammarTopic());
+        assertEquals(1, res.getQuestions().size());
+        assertEquals("Having written", res.getQuestions().get(0).getCorrectAnswer());
+    }
+
+    @Test
+    void testCloneTaskAsTemplate_ForbiddenAndNotFound() {
+        UUID taskId = UUID.randomUUID();
+        assertThrows(ForbiddenException.class, () -> taskService.cloneTaskAsTemplate(taskId, studentUser));
+
+        when(taskRepository.findById(taskId)).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> taskService.cloneTaskAsTemplate(taskId, teacherUser));
+    }
+
+    @Test
+    void testUpdateTask_Success() {
+        UUID taskId = UUID.randomUUID();
+        Task existing = Task.builder()
+            .id(taskId)
+            .type(TaskType.MCQ)
+            .cefrLevel(CefrLevel.B1)
+            .grammarTopic("Old Topic")
+            .domain("Old Domain")
+            .difficulty(DifficultyLevel.EASY)
+            .totalPoints(50)
+            .content("Old Content")
+            .questions(new ArrayList<>())
+            .build();
+
+        when(taskRepository.findById(taskId)).thenReturn(Optional.of(existing));
+        when(taskRepository.save(any(Task.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CreateCustomTaskRequest req = CreateCustomTaskRequest.builder()
+            .cefrLevel(CefrLevel.B2)
+            .grammarTopic("New Topic")
+            .domain("New Domain")
+            .difficulty(DifficultyLevel.HARD)
+            .content("New Content")
+            .totalPoints(120)
+            .customRule("New Rule")
+            .customVocabulary("word1, word2")
+            .questions(List.of(
+                CustomQuestionRequest.builder()
+                    .questionOrder(1)
+                    .questionText("Question 1 text")
+                    .correctAnswer("Option A")
+                    .options(List.of("Option A", "Option B"))
+                    .difficulty(3)
+                    .points(60)
+                    .grammarRule("Rule 1")
+                    .build(),
+                CustomQuestionRequest.builder()
+                    .questionOrder(2)
+                    .questionText("Question 2 text")
+                    .correctAnswer("Option C")
+                    .options(List.of("Option C", "Option D"))
+                    .difficulty(2)
+                    .points(60)
+                    .grammarRule("Rule 2")
+                    .build()
+            ))
+            .build();
+
+        TaskResponse res = taskService.updateTask(taskId, req, teacherUser);
+
+        assertNotNull(res);
+        assertEquals(CefrLevel.B2, res.getCefrLevel());
+        assertEquals("New Topic", res.getGrammarTopic());
+        assertEquals("New Domain", res.getDomain());
+        assertEquals(DifficultyLevel.HARD, res.getDifficulty());
+        assertEquals(120, res.getTotalPoints());
+        assertEquals(2, res.getQuestions().size());
+        verify(subscriptionService).validateCefrLevelAccess(teacherUser, CefrLevel.B2);
+    }
+
+    @Test
+    void testUpdateTask_EssayAndForbiddenAndNotFound() {
+        UUID taskId = UUID.randomUUID();
+        assertThrows(ForbiddenException.class, () -> taskService.updateTask(taskId, CreateCustomTaskRequest.builder().build(), studentUser));
+
+        when(taskRepository.findById(taskId)).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> taskService.updateTask(taskId, CreateCustomTaskRequest.builder().build(), teacherUser));
+
+        Task existingEssay = Task.builder()
+            .id(taskId)
+            .type(TaskType.ESSAY)
+            .cefrLevel(CefrLevel.B2)
+            .grammarTopic("Essay Topic")
+            .questions(new ArrayList<>())
+            .build();
+
+        when(taskRepository.findById(taskId)).thenReturn(Optional.of(existingEssay));
+        when(taskRepository.save(any(Task.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CreateCustomTaskRequest essayReq = CreateCustomTaskRequest.builder()
+            .cefrLevel(CefrLevel.B2)
+            .grammarTopic("Updated Essay Topic")
+            .customRule("Thesis statement required")
+            .customVocabulary("vocab1, vocab2")
+            .questions(List.of(
+                CustomQuestionRequest.builder()
+                    .questionOrder(1)
+                    .questionText("Guiding prompt 1")
+                    .correctAnswer("Open-ended response")
+                    .build()
+            ))
+            .build();
+
+        TaskResponse res = taskService.updateTask(taskId, essayReq, teacherUser);
+        assertNotNull(res);
+        assertEquals("Updated Essay Topic", res.getGrammarTopic());
+    }
+
+    @Test
+    void testCloneTaskAsTemplate_AdminAndNullQuestions() {
+        UUID taskId = UUID.randomUUID();
+        Task original = Task.builder()
+            .id(taskId)
+            .type(TaskType.GAP_FILL)
+            .cefrLevel(CefrLevel.C1)
+            .grammarTopic("Inversion")
+            .domain("Academic")
+            .questions(null)
+            .build();
+
+        when(taskRepository.findById(taskId)).thenReturn(Optional.of(original));
+        when(taskRepository.save(any(Task.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TaskResponse res = taskService.cloneTaskAsTemplate(taskId, adminUser);
+        assertNotNull(res);
+        assertTrue(res.isTemplate());
+        assertTrue(res.getQuestions().isEmpty());
+    }
+
+    @Test
+    void testUpdateTask_RewriteAndStandardAnswerKey() {
+        UUID taskId = UUID.randomUUID();
+        Task existing = Task.builder()
+            .id(taskId)
+            .type(TaskType.REWRITE)
+            .cefrLevel(CefrLevel.B2)
+            .grammarTopic("Reported Speech")
+            .domain("Daily Life")
+            .difficulty(DifficultyLevel.MEDIUM)
+            .totalPoints(100)
+            .questions(new ArrayList<>())
+            .build();
+
+        when(taskRepository.findById(taskId)).thenReturn(Optional.of(existing));
+        when(taskRepository.save(any(Task.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CreateCustomTaskRequest req = CreateCustomTaskRequest.builder()
+            .cefrLevel(null)
+            .grammarTopic("")
+            .domain("")
+            .difficulty(null)
+            .content(null)
+            .totalPoints(null)
+            .customRule("")
+            .customVocabulary("")
+            .questions(List.of(
+                CustomQuestionRequest.builder()
+                    .questionOrder(0)
+                    .questionText("Rewrite this sentence...")
+                    .correctAnswer("She said that she was leaving.")
+                    .options(List.of("distractor"))
+                    .points(0)
+                    .grammarRule("")
+                    .build()
+            ))
+            .build();
+
+        TaskResponse res = taskService.updateTask(taskId, req, teacherUser);
+        assertNotNull(res);
+        assertEquals("Reported Speech", res.getGrammarTopic());
+        assertEquals(1, res.getQuestions().size());
+        assertEquals(10, res.getTotalPoints());
+    }
+
+    @Test
+    void testUpdateTask_NullQuestionsAndAdminUser() {
+        UUID taskId = UUID.randomUUID();
+        Task existing = Task.builder()
+            .id(taskId)
+            .type(TaskType.MCQ)
+            .cefrLevel(CefrLevel.A2)
+            .grammarTopic("Past Simple")
+            .totalPoints(80)
+            .questions(new ArrayList<>())
+            .build();
+
+        when(taskRepository.findById(taskId)).thenReturn(Optional.of(existing));
+        when(taskRepository.save(any(Task.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CreateCustomTaskRequest req = CreateCustomTaskRequest.builder()
+            .totalPoints(0)
+            .questions(null)
+            .build();
+
+        TaskResponse res = taskService.updateTask(taskId, req, adminUser);
+        assertNotNull(res);
+        assertEquals(80, res.getTotalPoints());
     }
 }
 
