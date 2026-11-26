@@ -114,11 +114,13 @@ const BASE_CATALOG = {
     defaultModel: "glm-5",
     docsUrl: "https://z.ai",
     models: [
-      { id: "glm-5", label: "GLM-5 (Agentic Flagship)", badge: "Latest Flagship" },
+      { id: "glm-5", label: "GLM-5 Flagship", badge: "Latest Flagship" },
       { id: "glm-5.4", label: "GLM-5.4 Loop Transformer", badge: "Frontier Reasoning" },
       { id: "glm-5.3", label: "GLM-5.3 Balanced", badge: "High Precision" },
+      { id: "glm-5.3-flash", label: "GLM-5.3 Flash", badge: "Ultra-Fast" },
+      { id: "glm-5-turbo", label: "GLM-5 Turbo", badge: "Fast Reasoning" },
       { id: "glm-4.6", label: "GLM-4.6 Flagship", badge: "Production Stable" },
-      { id: "glm-4-flash", label: "GLM-4 Flash (Free Tier)", badge: "Ultra-Fast Free" },
+      { id: "glm-4.5-air", label: "GLM-4.5 Air", badge: "Lightweight" },
     ],
   },
 };
