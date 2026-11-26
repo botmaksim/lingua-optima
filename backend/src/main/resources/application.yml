@@ -85,6 +85,9 @@ app:
     kimi:
       api-key: ${KIMI_API_KEY:mock-kimi-key}
       base-url: ${KIMI_BASE_URL:https://api.moonshot.cn/v1}
+    zai:
+      api-key: ${ZAI_API_KEY:mock-zai-key}
+      base-url: ${ZAI_BASE_URL:https://open.bigmodel.cn/api/paas/v4}
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:*,https://*}
   pricing:

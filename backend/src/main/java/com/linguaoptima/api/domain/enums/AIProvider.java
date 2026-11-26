@@ -14,5 +14,6 @@ public enum AIProvider {
     ANTHROPIC,
     DEEPSEEK,
     QWEN,
-    KIMI
+    KIMI,
+    ZAI
 }

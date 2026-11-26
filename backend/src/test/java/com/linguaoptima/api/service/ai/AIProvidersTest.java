@@ -98,6 +98,20 @@ class AIProvidersTest {
     }
 
     /**
+     * @brief Verifies unit test scenario: gemini provider permission denied / billing required aborts fallback loop immediately.
+     */
+    @Test
+    void testGeminiProviderPermissionDeniedAbortsFallback() {
+        GeminiProvider provider = new GeminiProvider("gemini-key", restTemplate, objectMapper);
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+            .thenThrow(new RuntimeException("PERMISSION_DENIED: billing required to upgrade"));
+
+        assertThrows(RuntimeException.class, () -> provider.complete("hello"));
+        org.mockito.Mockito.verify(restTemplate, org.mockito.Mockito.times(1))
+            .exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class));
+    }
+
+    /**
      * @brief Verifies unit test scenario: gemini provider success.
      */
     @Test
@@ -229,6 +243,22 @@ class AIProvidersTest {
     }
 
     /**
+     * @brief Verifies unit test scenario: zai provider success.
+     */
+    @Test
+    void testZaiProviderSuccess() throws Exception {
+        ZaiProvider provider = new ZaiProvider("zai-key", restTemplate, objectMapper);
+        assertEquals("ZAI", provider.getProviderName());
+
+        String json = "{\"choices\":[{\"message\":{\"content\":\"Zai response\"}}]}";
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+            .thenReturn(new ResponseEntity<>(json, HttpStatus.OK));
+
+        String res = provider.complete("hello");
+        assertEquals("Zai response", res);
+    }
+
+    /**
      * @brief Verifies unit test scenario: default constructors and non-2xx HTTP error branches.
      */
     @Test
@@ -240,6 +270,9 @@ class AIProvidersTest {
         DeepSeekProvider deepseek = new DeepSeekProvider(restTemplate, objectMapper);
         QwenProvider qwen = new QwenProvider(restTemplate, objectMapper);
         KimiProvider kimi = new KimiProvider(restTemplate, objectMapper);
+        ZaiProvider zai = new ZaiProvider(restTemplate, objectMapper);
+        ZaiProvider zaiExplicit = new ZaiProvider("key", "https://open.bigmodel.cn/api/paas/v4", "glm-5", restTemplate, objectMapper);
+        assertEquals("ZAI", zaiExplicit.getProviderName());
 
         when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
             .thenReturn(new ResponseEntity<>(HttpStatus.BAD_GATEWAY));
@@ -250,6 +283,7 @@ class AIProvidersTest {
         assertThrows(RuntimeException.class, () -> deepseek.complete("prompt"));
         assertThrows(RuntimeException.class, () -> qwen.complete("prompt"));
         assertThrows(RuntimeException.class, () -> kimi.complete("prompt"));
+        assertThrows(RuntimeException.class, () -> zai.complete("prompt"));
 
         when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
             .thenReturn(new ResponseEntity<>(null, HttpStatus.OK));
@@ -261,6 +295,7 @@ class AIProvidersTest {
         assertThrows(RuntimeException.class, () -> deepseek.complete("prompt"));
         assertThrows(RuntimeException.class, () -> qwen.complete("prompt"));
         assertThrows(RuntimeException.class, () -> kimi.complete("prompt"));
+        assertThrows(RuntimeException.class, () -> zai.complete("prompt"));
     }
 
     /**

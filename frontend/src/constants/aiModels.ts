@@ -8,7 +8,7 @@ import { useState, useEffect } from 'react';
 /**
  * @brief Supported AI provider identifiers across Lingua Optima.
  */
-export type AIProviderType = 'DEEPSEEK' | 'QWEN' | 'KIMI' | 'GEMINI' | 'GROQ' | 'OPENAI' | 'ANTHROPIC';
+export type AIProviderType = 'DEEPSEEK' | 'QWEN' | 'KIMI' | 'GEMINI' | 'GROQ' | 'OPENAI' | 'ANTHROPIC' | 'ZAI';
 
 /**
  * @interface AIModelOption
@@ -151,6 +151,19 @@ export const AI_PROVIDER_CATALOG: AIProviderOption[] = [
       { id: 'claude-opus-5', label: 'Claude Opus 5', badge: 'Previous Opus' },
       { id: 'claude-sonnet-5', label: 'Claude Sonnet 5', badge: 'Previous Sonnet' },
       { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6', badge: 'Legacy 4.6' },
+    ],
+  },
+  {
+    id: 'ZAI',
+    name: 'Z.ai (Zhipu GLM)',
+    defaultModel: 'glm-5',
+    docsUrl: 'https://z.ai',
+    models: [
+      { id: 'glm-5', label: 'GLM-5 (Agentic Flagship)', badge: 'Latest Flagship' },
+      { id: 'glm-5.4', label: 'GLM-5.4 Loop Transformer', badge: 'Frontier Reasoning' },
+      { id: 'glm-5.3', label: 'GLM-5.3 Balanced', badge: 'High Precision' },
+      { id: 'glm-4.6', label: 'GLM-4.6 Flagship', badge: 'Production Stable' },
+      { id: 'glm-4-flash', label: 'GLM-4 Flash (Free Tier)', badge: 'Ultra-Fast Free' },
     ],
   },
 ];

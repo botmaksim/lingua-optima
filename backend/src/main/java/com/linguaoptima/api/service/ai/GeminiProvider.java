@@ -149,7 +149,13 @@ public class GeminiProvider implements AIProvider {
                 lastException = new RuntimeException("Gemini API returned error status: " + response.getStatusCode());
             } catch (Exception e) {
                 log.warn("Gemini model {} failed ({}), attempting fallback if available...", model, e.getMessage());
-                if (e.getMessage() != null && e.getMessage().contains("API_KEY_INVALID")) {
+                if (e.getMessage() != null && (
+                        e.getMessage().contains("API_KEY_INVALID")
+                        || e.getMessage().contains("PERMISSION_DENIED")
+                        || e.getMessage().contains("403")
+                        || e.getMessage().contains("free tier is not available")
+                        || e.getMessage().contains("billing to upgrade")
+                )) {
                     throw e;
                 }
                 lastException = e;

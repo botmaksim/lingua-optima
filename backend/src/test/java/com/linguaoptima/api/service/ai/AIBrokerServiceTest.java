@@ -305,6 +305,15 @@ class AIBrokerServiceTest {
         when(restTemplate.exchange(contains("moonshot.cn"), eq(org.springframework.http.HttpMethod.POST), any(org.springframework.http.HttpEntity.class), eq(String.class)))
             .thenReturn(kimiResp);
         assertEquals("Kimi response", aiBrokerService.scoreEssay("Essay", user));
+
+        // Z.ai (Zhipu AI GLM)
+        ApiKey keyZai = ApiKey.builder().id(UUID.randomUUID()).user(user).provider(AIProvider.ZAI).encryptedKey("encKey").build();
+        when(apiKeyRepository.findAllByUserId(user.getId())).thenReturn(List.of(keyZai));
+        org.springframework.http.ResponseEntity<String> zaiResp =
+            new org.springframework.http.ResponseEntity<>("{\"choices\":[{\"message\":{\"content\":\"Zai response\"}}]}", org.springframework.http.HttpStatus.OK);
+        when(restTemplate.exchange(contains("bigmodel.cn"), eq(org.springframework.http.HttpMethod.POST), any(org.springframework.http.HttpEntity.class), eq(String.class)))
+            .thenReturn(zaiResp);
+        assertEquals("Zai response", aiBrokerService.scoreEssay("Essay", user));
     }
 
     /**

@@ -72,6 +72,10 @@ public class AIBrokerService {
     @Value("${app.ai.kimi.base-url:https://api.moonshot.cn/v1}")
     private String kimiBaseUrl = "https://api.moonshot.cn/v1";
 
+    /** @brief Configurable base URL for Z.ai (Zhipu AI GLM) API or Cloudflare proxy. */
+    @Value("${app.ai.zai.base-url:https://open.bigmodel.cn/api/paas/v4}")
+    private String zaiBaseUrl = "https://open.bigmodel.cn/api/paas/v4";
+
     /**
      * @brief Constructs an AIBrokerService with injected AI providers and repositories.
      * @param groqProvider Default fast Groq provider.
@@ -240,6 +244,7 @@ public class AIBrokerService {
             case DEEPSEEK -> Optional.of((AIProvider) new DeepSeekProvider(decryptedKey, deepseekBaseUrl, modelName, restTemplate, objectMapper));
             case QWEN -> Optional.of((AIProvider) new QwenProvider(decryptedKey, qwenBaseUrl, modelName, restTemplate, objectMapper));
             case KIMI -> Optional.of((AIProvider) new KimiProvider(decryptedKey, kimiBaseUrl, modelName, restTemplate, objectMapper));
+            case ZAI -> Optional.of((AIProvider) new ZaiProvider(decryptedKey, zaiBaseUrl, modelName, restTemplate, objectMapper));
         };
     }
 

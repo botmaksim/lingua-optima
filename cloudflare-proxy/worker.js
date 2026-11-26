@@ -110,6 +110,17 @@ const BASE_CATALOG = {
       { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", badge: "Legacy 4.6" },
     ],
   },
+  ZAI: {
+    defaultModel: "glm-5",
+    docsUrl: "https://z.ai",
+    models: [
+      { id: "glm-5", label: "GLM-5 (Agentic Flagship)", badge: "Latest Flagship" },
+      { id: "glm-5.4", label: "GLM-5.4 Loop Transformer", badge: "Frontier Reasoning" },
+      { id: "glm-5.3", label: "GLM-5.3 Balanced", badge: "High Precision" },
+      { id: "glm-4.6", label: "GLM-4.6 Flagship", badge: "Production Stable" },
+      { id: "glm-4-flash", label: "GLM-4 Flash (Free Tier)", badge: "Ultra-Fast Free" },
+    ],
+  },
 };
 
 async function scrapeLiveModelsFromDocs(providerKey) {
