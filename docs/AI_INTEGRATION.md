@@ -8,16 +8,18 @@ This document describes the artificial intelligence and OCR integration architec
 The platform leverages external AI APIs. We do not use self-hosted models or fine-tuning ($0 infrastructure budget).
 
 ## AI Provider Strategy
-- **Task Generation (grammar exercises):** Groq API → Qwen 3.8 27B / OpenAI GPT-OSS 120B / Llama 4 Maverick (free tier: 14,400 req/day, proxied via Cloudflare Edge to bypass Cloudflare GeoIP restrictions).
-- **Essay Scoring + Grammar Check:** Google Gemini 3.8 Flash / Gemini 3.8 Extended Thinking / Gemini 3.6 Flash (free tier: 1,500 req/day, routed via Cloudflare Edge proxy).
+- **Platform Default (OpenRouter Free Tier):** All platform generation and evaluation calls default to **OpenRouter** (`OpenRouterProvider`, default model `nvidia/nemotron-3.5-lightning:free`, honoring user-selected OpenRouter model preferences via `user.getPreferredModel()`), falling back gracefully to **Groq** (`GroqProvider`) and **Google Gemini** (`GeminiProvider`).
+- **Secondary Fallback Chain:** Groq (`qwen/qwen3.8-27b`, `llama-3.3-70b-versatile`) and Google Gemini (`gemini-3.8-flash` / `gemini-3.5-flash`), routed via Cloudflare Edge proxy to bypass regional GeoIP limits.
 - **OCR:** Tesseract via `tess4j` (local in-memory zero-retention execution inside Java container).
-- **User's own key & Per-Task Provider + Model Selection (BYOK + Live Vendor Sync):** Supports 7 distinct providers and customizable October 2026 models synced live from official vendor documentation via `https://ai-proxy.mybsu.online/models/:provider`:
-  - **Western Providers:**
+- **User's own key & Per-Task Provider + Model Selection (BYOK + Live Vendor Sync):** Supports **9 distinct providers** and live models synced from official vendor documentation via `https://ai-proxy.mybsu.online/models/:provider`:
+  - **Aggregator & Western Providers:**
+    - **OpenRouter:** `nvidia/nemotron-3.5-lightning:free` and curated OpenRouter catalog models.
     - **Google Gemini:** `gemini-3.8-flash`, `gemini-3.8-live-extended-thinking`, `gemini-3.8-live`, `gemini-3.7-flash`, `gemini-3.6-flash`, `gemini-3.5-flash`, `gemini-3.1-pro-preview`, `gemini-2.5-pro`, `gemini-2.5-flash`.
     - **OpenAI:** `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6-luna`, `gpt-5.6-sol`, `gpt-5.6-luna`, `o4-mini`, `o3`.
     - **Anthropic Claude:** `claude-fable-5-1`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-opus-5`, `claude-sonnet-5`, `claude-sonnet-4-6`.
     - **Groq LPU Cloud:** `qwen/qwen3.8-27b`, `openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `qwen/qwen3.6-27b`, `meta-llama/llama-4-maverick-17b-128e-instruct`, `meta-llama/llama-4-scout-17b-16e-instruct`, `moonshotai/kimi-k2-instruct`, `llama-3.3-70b-versatile`.
   - **Chinese Providers (No Geo-blocks for RU/BY):**
+    - **Z.ai (Zhipu GLM-5):** `glm-5` flagship reasoning and language generation via OpenAI-compatible API.
     - **DeepSeek:** `deepseek-flash` (DeepSeek V4.1 Flash, 1M context), `deepseek-v4-pro` (DeepSeek V4 Pro, 1M reasoning), `deepseek-chat`, `deepseek-reasoner`.
     - **Alibaba Qwen (DashScope):** `qwen3.8-max`, `qwen3.8-flash`, `qwen3.8-omni-flash`, `qwen3.8-27b`, `qwen3.7-max`, `qwen3.7-plus`, `qwen3.6-plus`, `qwen-max`.
     - **Moonshot Kimi:** `kimi-k3` (2.8T Flagship, 1M context), `kimi-k2.7-code` (256K reasoning), `kimi-k2.7-code-highspeed` (180 tok/s), `kimi-k2.6`.
@@ -40,6 +42,7 @@ To guarantee high availability, bypass regional geo-blocking (e.g. Cloudflare Ge
 | `https://ai-proxy.mybsu.online/deepseek/*` | `https://api.deepseek.com/*` | `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` |
 | `https://ai-proxy.mybsu.online/qwen/*` | `https://dashscope-intl.aliyuncs.com/*` | `QWEN_BASE_URL` | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` |
 | `https://ai-proxy.mybsu.online/kimi/*` | `https://api.moonshot.cn/*` | `KIMI_BASE_URL` | `https://api.moonshot.cn/v1` |
+| `https://ai-proxy.mybsu.online/zai/*` | `https://open.bigmodel.cn/*` | `ZAI_BASE_URL` | Cloudflare Edge proxy for Z.ai GLM-5 |
 
 ### Proxy Topology & Security Mechanics
 
@@ -82,88 +85,46 @@ flowchart LR
 
 ## 2. AIBrokerService Architecture
 
-The central component for interacting with Large Language Models is `AIBrokerService`. It relies on the `AIProvider` interface exposing a single unified method `complete(String prompt): String`.
-
-Seven provider implementations are available: `GroqProvider`, `GeminiProvider`, `OpenAIProvider`, `AnthropicProvider`, `DeepSeekProvider`, `QwenProvider`, and `KimiProvider`.
+The central component for interacting with Large Language Models is `AIBrokerService`. It relies on the `AIProvider` interface exposing `complete(String prompt): String` and `isConfigured(): boolean`. All 7 OpenAI-compatible chat-completions providers (`OpenRouterProvider`, `ZaiProvider`, `GroqProvider`, `OpenAIProvider`, `DeepSeekProvider`, `QwenProvider`, and `KimiProvider`) extend a unified `AbstractOpenAICompatibleProvider` base class providing blank-key validation, header customization, safe response JSON traversal, and per-request model overrides; `GeminiProvider` and `AnthropicProvider` implement their native REST contracts (`9 providers` total).
 
 **Provider & Model Selection Logic:**
-1. Does the user have a custom API key configured? → Match the user's `preferredProvider` (selected per task or first configured key), decrypt the key with AES-256-GCM at runtime, and instantiate the provider with `Optional.ofNullable(user.getPreferredModel()).orElse(key.getModelName())` (falling back to the provider's modern `DEFAULT_MODEL`).
-2. No custom key? → Route to the system default provider (`GroqProvider` with `llama-3.3-70b-versatile` for task generation, `GeminiProvider` with ultra-low latency `gemini-3.5-flash` for essay scoring and sentence explanation).
+1. Did the user select a specific provider (`preferredProvider`) with a matching stored BYOK key? → Decrypt that exact provider's key with AES-256-GCM in memory and run with `preferredModel` (or key/provider default). Selecting `OPENROUTER` (or any provider without a personal key) does **not** misroute to an unrelated BYOK key.
+2. Otherwise (or in Platform mode) → Route to the system default provider (**OpenRouter** `nvidia/nemotron-3.5-lightning:free`, honoring `user.getPreferredModel()` if set for OpenRouter), falling back via `executeAiCall` to **Groq** and **Google Gemini** if unavailable.
 
 ```mermaid
 classDiagram
     class AIBrokerService {
-        -AIProvider defaultTaskProvider
-        -AIProvider defaultEssayProvider
         +generateTaskContent(String prompt, User user) String
         +scoreEssay(String essay, User user) String
         +checkGrammar(String text, User user) String
+        -executeAiCall(String prompt, User user) String
         -getUserCustomProvider(User user) Optional~AIProvider~
     }
     
     class AIProvider {
         <<interface>>
         +complete(String prompt) String
+        +isConfigured() boolean
         +getProviderName() String
     }
-    
-    class GroqProvider {
-        -String apiKey
-        -String baseUrl
-        -String modelName
-        +complete(String prompt) String
-    }
-    
-    class GeminiProvider {
-        -String apiKey
-        -String baseUrl
-        -String modelName
-        +complete(String prompt) String
-    }
-    
-    class OpenAIProvider {
-        -String apiKey
-        -String baseUrl
-        -String modelName
-        +complete(String prompt) String
-    }
-    
-    class AnthropicProvider {
-        -String apiKey
-        -String baseUrl
-        -String modelName
-        +complete(String prompt) String
-    }
 
-    class DeepSeekProvider {
-        -String apiKey
-        -String baseUrl
-        -String modelName
-        +complete(String prompt) String
-    }
-
-    class QwenProvider {
-        -String apiKey
-        -String baseUrl
-        -String modelName
-        +complete(String prompt) String
-    }
-
-    class KimiProvider {
-        -String apiKey
-        -String baseUrl
-        -String modelName
-        +complete(String prompt) String
+    class AbstractOpenAICompatibleProvider {
+        <<abstract>>
+        #complete(String prompt, String modelOverride) String
+        +isConfigured() boolean
     }
     
     AIBrokerService --> AIProvider
-    AIProvider <|.. GroqProvider
-    AIProvider <|.. GeminiProvider
-    AIProvider <|.. OpenAIProvider
-    AIProvider <|.. AnthropicProvider
-    AIProvider <|.. DeepSeekProvider
-    AIProvider <|.. QwenProvider
-    AIProvider <|.. KimiProvider
+    AbstractOpenAICompatibleProvider ..|> AIProvider
+    OpenRouterProvider --|> AbstractOpenAICompatibleProvider
+    ZaiProvider --|> AbstractOpenAICompatibleProvider
+    GroqProvider --|> AbstractOpenAICompatibleProvider
+    OpenAIProvider --|> AbstractOpenAICompatibleProvider
+    DeepSeekProvider --|> AbstractOpenAICompatibleProvider
+    QwenProvider --|> AbstractOpenAICompatibleProvider
+    KimiProvider --|> AbstractOpenAICompatibleProvider
+    GeminiProvider ..|> AIProvider
+    AnthropicProvider ..|> AIProvider
 ```
 
 ---
@@ -173,8 +134,8 @@ classDiagram
 A multi-tiered resilience architecture guarantees high availability across free-tier API quotas and upstream traffic spikes:
 
 ### 2.1 Provider-Level Fallback Sequence
-- **Task Generation:** Primary provider (`GroqProvider` / Qwen 3.8 27B) → secondary fallback (`GeminiProvider` / Gemini Lite) → retry → database queue (`pending_ai_tasks`).
-- **Essay Scoring:** Primary provider (`GeminiProvider` / Gemini Flash) → secondary fallback (`GroqProvider`) → database queue (`pending_ai_tasks`).
+- **Platform Default Generation & Evaluation:** Primary provider (`OpenRouterProvider` / `nvidia/nemotron-3.5-lightning:free`, honoring `user.getPreferredModel()` on OpenRouter) → secondary fallbacks (`GroqProvider` and `GeminiProvider`) → retry → database queue (`pending_ai_tasks`).
+- **BYOK Calls:** Strictly invoke the user's selected provider with their decrypted key; selecting `OPENROUTER` without a saved personal key routes directly to Platform OpenRouter rather than misrouting to another saved BYOK key.
 - **All Providers Exhausted:** If third-party APIs return HTTP 429 (quota exceeded) or 503 (high upstream demand), the request is persisted in PostgreSQL (`pending_ai_tasks` with status `QUEUED`) and translated by `GlobalExceptionHandler` to HTTP 503 `AI_SERVICE_UNAVAILABLE`.
 - **Frontend Waiting & Queue UX:**
   - **In-Flight Banner:** During the 5–25s LLM evaluation cycle, an animated status banner informs the student of model progress (`{provider} · {modelName}`), expected latency, and automatic failover.
@@ -292,25 +253,12 @@ In reading comprehension and open question exercises, student formulations frequ
 
 ---
 
-## 4. Caching Strategy
+## 4. Stateless Direct Inference (No Redis Prompt Cache)
 
-To optimize usage of free-tier LLM APIs, content-addressable caching is applied.
+To avoid returning repetitive or stale exercises on repeated topic requests, `AIBrokerService` executes fresh prompt completions directly without Redis `ai_cache:*` response caching:
 
-- **Redis key:** `ai_cache:{sha256(prompt)}` → stores the serialized JSON response.
-- **TTL:** 1 hour.
-- **Caching Rules:**
-  - **Cached:** **Task Generation** (identical parameters produce reusable exercises suitable across different users).
-  - **NOT Cached:** **Essay Scoring** (every student essay is unique and requires individualized evaluation).
-
-```mermaid
-flowchart TD
-    A["Request Task Generation"] --> B{"Calculate SHA256 of Prompt"}
-    B --> C["Check Redis key: ai_cache:{hash}"]
-    C -->|Cache Hit| D["Return Cached JSON"]
-    C -->|Cache Miss| E["Call AIProvider.complete()"]
-    E --> F["Save JSON to Redis TTL 1h"]
-    F --> G["Return JSON"]
-```
+- Every `generateTaskContent`, `scoreEssay`, and `checkGrammar` invocation builds a contextual prompt via `PromptTemplates` and dispatches directly through `executeAiCall(...)`.
+- Rate limiting and generation locks (`GenerationProtectionService` 90s exclusive lease, `rate_limit:{userId}:ai` daily counter, and weekly PostgreSQL `usage_counters`) remain active in Redis/PostgreSQL to prevent concurrent duplicate requests or quota abuse.
 
 ---
 

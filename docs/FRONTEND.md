@@ -38,7 +38,7 @@ frontend/
 │   ├── index.css              — Tailwind imports + CSS variables + translation overlay rules
 │   │
 │   ├── constants/             — Shared application constants
-│   │   └── aiModels.ts        — Up-to-date 2026 AI provider and model catalog (DeepSeek, Qwen, Kimi, Gemini, Groq, OpenAI, Anthropic)
+│   │   └── aiModels.ts        — Up-to-date AI provider and model catalog (9 providers: OpenRouter, Z.ai, DeepSeek, Qwen, Kimi, Gemini, Groq, OpenAI, Anthropic) + accurate per-provider live sync tracking (`liveModelsCache`)
 │   │
 │   ├── api/                   — HTTP layer (all backend communication)
 │   │   ├── axiosInstance.ts   — Base axios config, JWT interceptor (silent refresh), error handling
@@ -77,7 +77,7 @@ frontend/
 │   │   │
 │   │   ├── student/           — Student-only components
 │   │   │   ├── Dashboard.tsx          — Streak counter, CEFR progress bar, Learning Modules & Practice Modes grid (AI Generator, Essay Studio, Photo OCR, Adaptive CAT, My Units, Progress), active assignments with smart essay/grammar routing, grammar gaps
-│   │   │   ├── GenerateTask.tsx       — Student task creation studio featuring Mode Switcher (Quick Practice vs Detailed Studio), modular studio views (GrammarConfigPanel, ReadingConfigPanel, SpeakingConfigPanel), AI provider and model selector, teacher-shared curriculum rules, and animated generation progress banner
+│   │   │   ├── GenerateTask.tsx       — Student task creation studio featuring Mode Switcher (Quick Practice vs Detailed Studio), modular studio views (GrammarConfigPanel, ReadingConfigPanel, SpeakingConfigPanel), Platform (OpenRouter) vs BYOK switcher with `#student-byok-key-select`, teacher-shared curriculum rules, and animated generation progress banner
 │   │   │   ├── TaskView.tsx           — Task title + CEFR badge, sanitized task instructions, automatic redirection for ESSAY tasks to Essay Studio. For Reading Comprehension: responsive two-column split layout with sticky reading article, interactive window scaling controls (column width presets 35%, 50%, 58%, 67% with auto-expanding widescreen container up to max-w-7xl, typography font resizing toolbar A-/A+ with 4 size presets sm/base/lg/xl, and full-height scroll toggle), live answered progress indicator (X of Y answered), pre-submit ConfirmDialog modal warning against uncompleted questions, in-flight grading status banner, and queue/retry error panel. Buttons: [Submit Answers] [Save Draft] [← Back]
 │   │   │   ├── AdaptiveSession.tsx    — Interactive CAT Diagnostic Hub (IRT calibration guide, task picker) + In-flight CAT test runner (single question, difficulty indicator, progress bar, answer feedback). Handles resume from GET /sessions/active
 │   │   │   ├── OcrSubmit.tsx          — Drag&drop zone / [Browse File] button, image preview, hint 'deleted after processing'. Buttons: [Analyse Photo] [Clear Photo]
@@ -104,7 +104,7 @@ frontend/
 │   │
 │   ├── hooks/                 — Custom React hooks
 │   │   ├── useAuth.ts         — Current user, isAuthenticated, login(), logout(), register()
-│   │   ├── useSSE.ts          — SSE connection management, auto-reconnect on disconnect
+│   │   ├── useSSE.ts          — SSE connection management, stops reconnecting on 401/403 auth rejection or logout
 │   │   ├── useUsage.ts        — Remaining evaluations, checks quota before AI calls
 │   │   ├── useOnline.ts       — navigator.onLine state
 │   │   ├── useDraft.ts        — localStorage draft save/load/clear
@@ -138,8 +138,8 @@ frontend/
 │       ├── Landing.tsx        — Hero block, 6 feature cards, [Get Started] [Log In] [View Demo] buttons
 │       ├── StudentApp.tsx     — Layout wrapper for student routes
 │       ├── TeacherApp.tsx     — Layout wrapper for teacher routes
-│       ├── ProfilePage.tsx    — Avatar, name, email, role toggle (Student ⇄ Educator), 6-level CEFR selector (A1–C2), platform FAQ guide, AI Provider & Model BYOK section (7 providers: DeepSeek, Qwen, Kimi, OpenAI, Anthropic, Gemini, Groq with modern 2026 models & AES-256-GCM encryption)
-│       ├── SubscriptionPage.tsx — Free/Premium/Educator tier cards, current plan highlight, [Upgrade] buttons, payment stub
+│       ├── ProfilePage.tsx    — Avatar, name, email, role toggle (Student ⇄ Educator), 6-level CEFR selector (A1–C2), FAQ guide (links educators to `/teacher/groups`), and AI Provider & Model BYOK section (9 providers: OpenRouter, Z.ai, DeepSeek, Qwen, Kimi, OpenAI, Anthropic, Gemini, Groq with AES-256-GCM encryption)
+│       ├── SubscriptionPage.tsx — Free ($0) / Premium / Educator ($29.99/mo) tier cards, current plan highlight, [Upgrade] buttons, payment stub
 │       ├── PrivacyPolicy.tsx  — Zero-Retention OCR RAM-only architecture guarantee, AI evaluation transparency, and GDPR/CCPA data rights
 │       ├── TermsOfService.tsx — Academic integrity, educator review authority, and fair use tier quotas
 │       ├── HelpCenter.tsx     — Searchable FAQ knowledge base with category filters and interactive question accordions
@@ -231,7 +231,7 @@ flowchart LR
 
 The application implements full Progressive Web App (PWA) support to ensure a resilient user experience on unstable network connections:
 
-- **Service Worker:** Employs hybrid caching strategies (*Cache First* for static assets and fonts, *Network First* for critical dynamic API calls).
+- **Service Worker (`public/sw.js` `lingua-optima-v3`):** Restricted to same-origin `GET` requests, using **Network First** for HTML navigation (`/index.html` and routes, preventing stale hashed chunk references) and **Cache First** only for hashed `/assets/*` bundles and static files.
 - **IndexedDB:** Used for local persistence of active task structures and draft responses. The client database schema includes object stores for `drafts` and `offline_submissions`.
 - **Background Sync:** Built-in Service Worker capability that queues outbound submissions (such as essay submissions) while offline and automatically replays them once connectivity is restored, notifying the user that their work has been queued for synchronization.
 

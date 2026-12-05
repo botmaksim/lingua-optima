@@ -91,6 +91,9 @@ services:
       - ENCRYPTION_KEY=${ENCRYPTION_KEY}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - OPENROUTER_BASE_URL=${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      - OPENROUTER_MODEL=${OPENROUTER_MODEL:-nvidia/nemotron-3.5-lightning:free}
       - GROQ_API_KEY=${GROQ_API_KEY}
       - GROQ_BASE_URL=${GROQ_BASE_URL:-https://ai-proxy.mybsu.online/groq/openai/v1}
       - GEMINI_API_KEY=${GEMINI_API_KEY}
@@ -103,6 +106,9 @@ services:
       - QWEN_BASE_URL=${QWEN_BASE_URL:-https://dashscope-intl.aliyuncs.com/compatible-mode/v1}
       - KIMI_API_KEY=${KIMI_API_KEY:-}
       - KIMI_BASE_URL=${KIMI_BASE_URL:-https://api.moonshot.cn/v1}
+      - ZAI_API_KEY=${ZAI_API_KEY:-}
+      - ZAI_BASE_URL=${ZAI_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}
+      - ZAI_MODEL=${ZAI_MODEL:-glm-5}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173}
       - SMTP_HOST=${SMTP_HOST:-smtp.gmail.com}
       - SMTP_PORT=${SMTP_PORT:-587}
@@ -210,10 +216,16 @@ EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]
 ```
 
-*Example `nginx.conf` (for SPA routing):*
+*Example `nginx.conf` (for SPA routing, `/api` proxy, and Actuator health):*
 ```nginx
 server {
     listen 80;
+    location = /actuator/health {
+        proxy_pass http://backend:8080/actuator/health;
+    }
+    location /api/ {
+        proxy_pass http://backend:8080/api/;
+    }
     location / {
         root /usr/share/nginx/html;
         index index.html index.htm;
@@ -238,6 +250,7 @@ Complete reference table of all environment variables used across the system:
 | `JWT_SECRET` | Secret key used for signing and verifying JWT tokens |
 | `GOOGLE_CLIENT_ID` | OAuth 2.0 Client ID from Google Cloud Console used to verify the `aud` claim in Google ID tokens |
 | `GOOGLE_CLIENT_SECRET` | OAuth 2.0 Client Secret from Google Cloud Console |
+| `OPENROUTER_API_KEY` / `OPENROUTER_BASE_URL` | Primary platform default OpenRouter key and endpoint (`nvidia/nemotron-3.5-lightning:free`) |
 | `GROQ_API_KEY` | API key for Groq (Llama 3.3 70B & Llama 4 LLM) |
 | `GROQ_BASE_URL` | Groq API base URL or Cloudflare Edge reverse-proxy endpoint (`https://ai-proxy.mybsu.online/groq/openai/v1`) |
 | `GEMINI_API_KEY` | API key for Google Gemini 2.5 / 3.0 Flash & Pro |
@@ -247,6 +260,7 @@ Complete reference table of all environment variables used across the system:
 | `DEEPSEEK_API_KEY` / `DEEPSEEK_BASE_URL` | DeepSeek V3.2 / R1 API key and base URL (`https://api.deepseek.com`) |
 | `QWEN_API_KEY` / `QWEN_BASE_URL` | Alibaba Qwen 3 DashScope API key and base URL |
 | `KIMI_API_KEY` / `KIMI_BASE_URL` | Moonshot Kimi K2 API key and base URL (`https://api.moonshot.cn/v1`) |
+| `ZAI_API_KEY` / `ZAI_BASE_URL` | Z.ai GLM-5 API key and base URL (supports Cloudflare `/zai/*` proxy) |
 | `ENCRYPTION_KEY` | AES-256-GCM encryption key used to protect user-supplied API keys at rest |
 | `CORS_ORIGINS` | Allowed origins for Cross-Origin Resource Sharing (e.g. `http://localhost:5173`) |
 
@@ -284,62 +298,50 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v3
+        uses: actions/setup-java@v4
         with:
           java-version: '21'
           distribution: 'temurin'
           cache: gradle
 
       - name: Set up Node.js 20
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Build & Test Backend
+      - name: Build & Test Backend with JaCoCo Verification (99%+ Coverage)
         working-directory: ./backend
         run: |
           chmod +x gradlew
-          ./gradlew build
+          ./gradlew test jacocoTestCoverageVerification
 
-      - name: Install & Lint Frontend
+      - name: Install, Test & Build Frontend
         working-directory: ./frontend
         run: |
           npm ci
-          npm run lint
-          npm run test --if-present
+          npm run test
+          npm run build
 
-  docker-push:
+  docker-build:
     needs: build-and-test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
-      - name: Login to Docker Hub
-        uses: docker/login-action@v2
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Build Backend Docker Image
+        run: |
+          for i in 1 2 3; do docker build -t lingua-optima/backend:latest ./backend && break || (echo "Retry $i..." && sleep 5); done
 
-      - name: Build and push Backend image
-        uses: docker/build-push-action@v4
-        with:
-          context: ./backend
-          push: true
-          tags: username/lingua-backend:latest
-
-      - name: Build and push Frontend image
-        uses: docker/build-push-action@v4
-        with:
-          context: ./frontend
-          push: true
-          tags: username/lingua-frontend:latest
+      - name: Build Frontend Docker Image
+        run: |
+          for i in 1 2 3; do docker build -t lingua-optima/frontend:latest ./frontend && break || (echo "Retry $i..." && sleep 5); done
 ```
 
 ---

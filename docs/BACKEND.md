@@ -24,8 +24,9 @@ This is a comprehensive guide to the server-side (Backend) architecture of the L
 4. **Subscription tiers & Token Quotas (`app.pricing`):**
     - `FREE`: 50,000 AI tokens/week, 10 evaluations/week, 3 OCR uploads/week, CEFR levels A1–B2.
     - `PREMIUM`: 1,000,000 AI tokens/week, unlimited evaluations and OCR uploads, all CEFR levels (A1–C2), priority queue.
-    - `EDUCATOR`: 10,000,000 AI tokens/week, unlimited evaluations/OCR, cohorts up to 200 members, task deployment, manual grade overrides, date-range academic report exports, and BYOK access.
+    - `EDUCATOR` ($29.99/mo): 10,000,000 AI tokens/week, unlimited evaluations/OCR, cohorts up to 200 members, task deployment, manual grade overrides, date-range academic report exports, and BYOK access.
     - All pricing parameters, token caps, and quota limits are centralized in `PricingProperties.java` (`@ConfigurationProperties(prefix = "app.pricing")`) in `application.yml` without hardcoded constants.
+    - **Authorization & Anti-IDOR Guardrails:** `SubmissionService.getMySubmissions` strictly returns the caller's own submissions for all roles; `SubmissionService.overrideScore` / `getSubmissionById`, `ProgressController`, and `TaskService.updateTask` enforce teacher/cohort/creator ownership; `UserService`/`AuthService` block `ADMIN` self-elevation; `GroupService.getGroupsForTeacher` hides student PII when invoked by `STUDENT`.
 5. **Self-service tasks:** When a student independently generates a task for themselves, the system automatically creates a `TaskAssignment` entity with the `assigned_by` field pointing to the student themselves (self-assignment).
 6. **Session resume:** `GET /api/sessions/active` returns the user's current unfinished adaptive testing session (if one exists).
 7. **OCR error handling:** `OcrException` is translated into an HTTP 422 response with a clear, user-friendly diagnostic message.
@@ -53,9 +54,10 @@ backend/
 │   ├── LinguaOptimaApplication.java
 │   │
 │   ├── config/
-│   │   ├── SecurityConfig.java        — Spring Security filter chain, CORS, CSRF disabled, JWT filter registration
-│   │   ├── JwtAuthenticationFilter.java — OncePerRequestFilter: extracts Bearer token, validates, sets SecurityContext
-│   │   ├── PricingProperties.java     — @ConfigurationProperties(prefix = "app.pricing") externalized tier caps and token quotas
+│   │   ├── SecurityConfig.java        — Spring Security filter chain, permits ASYNC & ERROR dispatchers for SSE, CORS, JWT filter
+│   │   ├── ActionAuditFilter.java     — High-precedence audit JSON logger & MDC trace filter (falls back to MDC identity)
+│   │   ├── JwtAuthenticationFilter.java — OncePerRequestFilter: extracts Bearer token, validates, populates SecurityContext & MDC
+│   │   ├── PricingProperties.java     — @ConfigurationProperties(prefix = "app.pricing") externalized tier caps, $29.99 Educator rate, and token quotas
 │   │   ├── RedisConfig.java           — RedisTemplate, connection factory, serializers
 │   │   ├── CorsConfig.java            — Allowed origins (localhost:5173 dev, production domain)
 │   │   ├── SchedulingConfig.java      — @EnableScheduling
@@ -64,11 +66,11 @@ backend/
 │   ├── controller/
 │   │   ├── AuthController.java        — POST /register, /login, /google, /refresh, /logout, /logout-all, /forgot-password, /send-verification-code
 │   │   ├── UserController.java        — GET /me, PUT /me, PUT /me/password, DELETE /me (GDPR)
-│   │   ├── TaskController.java        — POST /generate, /preview, /{id}/assign, /template; GET / (list), /{id}
+│   │   ├── TaskController.java        — POST /generate, /preview, /{id}/assign, /{id}/save-template, /template, /custom, /takeover, /explain-sentence; GET /, /{id}, /generation-status; PUT /{id}
 │   │   ├── CurriculumController.java  — GET /curriculum/catalog, /curriculum/pronunciation-packs (CEFR pronunciation packs with minimal pairs)
 │   │   ├── SessionController.java     — POST /start; GET /active, /{id}/next-question; POST /{id}/answer, /{id}/complete
-│   │   ├── SubmissionController.java  — POST /text, /image; GET /{id}, /my; PUT /{id}/override
-│   │   ├── GroupController.java       — GET /, /{id}; POST /; POST /{id}/students; DELETE /{id}/students/{uid}, /{id}
+│   │   ├── SubmissionController.java  — POST /text, /image; GET /{id}, /my, /teacher; PUT /{id}/override
+│   │   ├── GroupController.java       — GET /, /{id}, /invitations/pending, /{id}/tasks; POST /, /{id}/students, /{id}/invitation/{accept,decline}, /{id}/tasks/{taskId}/transfer; DELETE /{id}/students/{uid}, /{id}
 │   │   ├── ProgressController.java    — GET /me, /student/{id}, /group/{id}
 │   │   ├── NotificationController.java — GET /stream (SSE), /unread-count, /; PATCH /{id}/read, PATCH /read-all
 │   │   ├── SubscriptionController.java — GET /me; POST /upgrade, /downgrade; GET /usage
@@ -140,7 +142,7 @@ backend/
 │   │       ├── SubmissionType.java    — TEXT, IMAGE
 │   │       ├── AssignmentStatus.java  — PENDING, IN_PROGRESS, SUBMITTED, GRADED
 │   │       ├── SubscriptionTier.java  — FREE, PREMIUM, EDUCATOR
-│   │       ├── AIProvider.java        — GROQ, GEMINI, OPENAI, ANTHROPIC, DEEPSEEK, QWEN, KIMI
+│   │       ├── AIProvider.java        — OPENROUTER, ZAI, GROQ, GEMINI, OPENAI, ANTHROPIC, DEEPSEEK, QWEN, KIMI
 │   │       ├── NotificationType.java  — TASK, GRADE, SYSTEM, CONTEXTUAL
 │   │       └── PaymentErrorCode.java  — PAYMENT_FAILED, CARD_DECLINED, INSUFFICIENT_FUNDS, EXPIRED_CARD, NETWORK_ERROR, PROVIDER_ERROR
 │   │
@@ -184,15 +186,18 @@ backend/
 │   │   ├── EncryptionService.java     — encrypt(AES-256-GCM), decrypt(). Key from env variable.
 │   │   ├── LeaderboardService.java    — getGroupLeaderboard(groupId) — queries submissions within group for current week, returns ranked list
 │   │   └── ai/
-│   │       ├── AIBrokerService.java    — generateTaskContent(), scoreEssay(), checkGrammar(). Selects provider & model (preferredProvider/preferredModel or user BYOK key, else system fallback chain: Groq → Gemini → retry → queue). Caches identical prompts in Redis (1h TTL). Rate limits per user.
-│   │       ├── AIProvider.java        — Interface: complete(prompt) → String
-│   │       ├── GroqProvider.java       — Implements AIProvider. REST client for Groq API (Llama 3.3 70B / Llama 4, proxied via Cloudflare)
-│   │       ├── GeminiProvider.java     — Implements AIProvider. REST client for Gemini 3.8 Flash / Extended Thinking (direct or proxied)
-│   │       ├── OpenAIProvider.java     — Implements AIProvider. For user-provided BYOK keys (GPT-6 Astra, GPT-6.1 Sol, o4-mini)
-│   │       ├── AnthropicProvider.java  — Implements AIProvider. For user-provided BYOK keys (Claude Fable 5.1, Opus 5.5, Sonnet 5.5)
-│   │       ├── DeepSeekProvider.java   — Implements AIProvider. For user-provided BYOK keys (DeepSeek V4.1 Flash, V4 Pro)
-│   │       ├── QwenProvider.java       — Implements AIProvider. For user-provided BYOK keys (Alibaba Qwen 3.8 Max / Flash)
-│   │       └── KimiProvider.java       — Implements AIProvider. For user-provided BYOK keys (Moonshot Kimi K3 / K2.7)
+│   │       ├── AIBrokerService.java    — generateTaskContent(), scoreEssay(), checkGrammar() via unified executeAiCall(). Platform default OpenRouter (`nvidia/nemotron-3.5-lightning:free`, honoring user preferredModel) with Groq/Gemini fallback; BYOK exact-provider isolation.
+│   │       ├── AIProvider.java        — Interface: complete(prompt) → String, isConfigured(), getProviderName()
+│   │       ├── AbstractOpenAICompatibleProvider.java — Shared OpenAI-compatible HTTP/JSON/auth base for 7 providers
+│   │       ├── OpenRouterProvider.java — Platform default & OpenRouter aggregator (per-request model override)
+│   │       ├── ZaiProvider.java        — Z.ai GLM-5 OpenAI-compatible implementation
+│   │       ├── GroqProvider.java       — Implements OpenAI-compatible REST client for Groq API (fallback & BYOK)
+│   │       ├── GeminiProvider.java     — REST client for Gemini Flash / Pro (fallback & BYOK)
+│   │       ├── OpenAIProvider.java     — OpenAI GPT-6 / o4-mini BYOK provider
+│   │       ├── AnthropicProvider.java  — Anthropic Claude 5.x REST client (BYOK)
+│   │       ├── DeepSeekProvider.java   — DeepSeek V4.1 Flash / V4 Pro BYOK provider
+│   │       ├── QwenProvider.java       — Alibaba Qwen 3.8 Max / Flash BYOK provider
+│   │       └── KimiProvider.java       — Moonshot Kimi K3 / K2.7 BYOK provider
 │   │
 │   ├── scheduler/
 │   │   ├── StreakScheduler.java        — @Scheduled(cron='0 0 1 * * *') daily: check last_active_date, apply freeze or reset streak
@@ -258,7 +263,7 @@ flowchart TD
     
     Repository --> DB[("PostgreSQL 16")]
     
-    AIBrokerService --> Providers["AI Providers\n(Groq, Gemini, OpenAI, Anthropic, DeepSeek, Qwen, Kimi)"]
+    AIBrokerService --> Providers["AI Providers\n(OpenRouter, Z.ai, Groq, Gemini, OpenAI, Anthropic, DeepSeek, Qwen, Kimi)"]
     OCRService --> Tesseract["Tesseract\n(tess4j)"]
 ```
 
@@ -285,9 +290,12 @@ Reference table of all backend endpoints, required roles, request payloads, and 
 | **User** | DELETE | `/api/users/me` | Yes | ALL | — | 204 No Content | Delete account and cascade assignments/submissions (GDPR) |
 | **Task** | GET | `/api/tasks` | Yes | ALL | — | `List<TaskResponse>` | List accessible tasks (templates, self-created, assigned) |
 | **Task** | GET | `/api/tasks/{id}` | Yes | ALL | — | `TaskResponse` | Retrieve task details by ID |
-| **Task** | POST | `/api/tasks/generate` | Yes | ALL | `TaskParamsRequest` | `TaskResponse` | Generate and persist a new AI task (supports reading comprehension via `readingTitle`, `readingLength`, `readingParagraphs`, `mcqQuestionsCount`, `mcqPoints`, `trueFalseQuestionsCount`, `trueFalsePoints`, `openQuestionsCount`, `openPoints`, multi-group direct deployment via `groupIds`, Eco Mode, topic catalog, custom topics) |
-| **Task** | POST | `/api/tasks/generate-multi` | Yes | TEACHER | `TaskParamsRequest` | `List<TaskAssignmentResponse>` | Generate a task once and batch-distribute individual scoped assignments simultaneously across multiple teacher cohorts |
+| **Task** | POST | `/api/tasks/generate` | Yes | ALL | `TaskParamsRequest` | `TaskResponse` | Generate and persist a new AI task (supports reading comprehension, speaking drills, multi-group direct deployment via `groupIds`, Eco Mode, topic catalog, custom topics) |
 | **Task** | POST | `/api/tasks/preview` | Yes | ALL | `TaskParamsRequest` | `TaskResponse` | Preview an AI-generated task without persisting (including reading comprehension passages and questions) |
+| **Task** | POST | `/api/tasks/custom` | Yes | ALL | `CreateCustomTaskRequest` | `TaskResponse` | Create a manually authored custom task/assignment |
+| **Task** | GET | `/api/tasks/generation-status` | Yes | ALL | — | Status JSON | Check active generation lease status for concurrent request protection |
+| **Task** | POST | `/api/tasks/takeover` | Yes | ALL | — | 200 OK | Take over an active task generation lock from another device session |
+| **Task** | POST | `/api/tasks/explain-sentence` | Yes | ALL | `ExplainSentenceRequest` | Explanation JSON | AI pedagogical breakdown (translation, grammar tense/syntax, vocabulary) |
 | **Task** | POST | `/api/tasks/template` | Yes | TEACHER | `TaskParamsRequest` | `TaskResponse` | Save a task as a reusable template |
 | **Task** | POST | `/api/tasks/{id}/save-template` | Yes | TEACHER | — | `TaskResponse` | Clone an existing cohort task into the teacher's personal curriculum template catalog |
 | **Task** | PUT | `/api/tasks/{id}` | Yes | TEACHER | `CreateCustomTaskRequest` | `TaskResponse` | Update an existing task's configuration, metadata, questions, and points in place without redeploying |
@@ -309,12 +317,15 @@ Reference table of all backend endpoints, required roles, request payloads, and 
 | **Group** | POST | `/api/groups/{id}/students` | Yes | TEACHER | `AddStudentRequest` (`email`) | 200 OK | Enroll student into group (reactivates if previously removed) |
 | **Group** | DELETE | `/api/groups/{id}/students/{uid}` | Yes | TEACHER | — | 204 No Content | Remove a student from a group (soft delete, hides submissions) |
 | **Group** | DELETE | `/api/groups/{id}` | Yes | TEACHER | — | 204 No Content | Delete a group |
+| **Group** | GET | `/api/groups/invitations/pending` | Yes | STUDENT | — | `List<GroupResponse>` | List pending cohort invitations awaiting student confirmation |
+| **Group** | POST | `/api/groups/{id}/invitation/accept` | Yes | STUDENT | — | 200 OK | Accept a cohort invitation |
+| **Group** | POST | `/api/groups/{id}/invitation/decline` | Yes | STUDENT | — | 200 OK | Decline a cohort invitation |
 | **Group** | GET | `/api/groups/{id}/tasks` | Yes | TEACHER | — | `List<GroupTaskResponse>` | List educational tasks assigned to this cohort group with completion stats and avg score |
 | **Group** | POST | `/api/groups/{id}/tasks/{taskId}/transfer` | Yes | TEACHER | `TransferTaskRequest` (`targetGroupId`, `keepInSource`, `dueDate`, `maxAttempts`) | 200 OK | Move or copy an assigned task to another cohort group owned by teacher |
 | **Progress** | GET | `/api/progress/me` | Yes | STUDENT | — | `List<ProgressResponse>` | Retrieve personal grammar mastery progress across A1–C2 |
-| **Progress** | GET | `/api/progress/student/{id}` | Yes | TEACHER | — | `List<ProgressResponse>` | Retrieve progress for a specific student |
-| **Progress** | GET | `/api/progress/group/{id}` | Yes | TEACHER | — | `List<ProgressResponse>` | Retrieve aggregated progress for a group |
-| **Progress** | POST | `/api/progress/level-up/confirm` | Yes | STUDENT | — | `User` | Confirm CEFR level promotion (returns updated User profile) |
+| **Progress** | GET | `/api/progress/student/{id}` | Yes | TEACHER, ADMIN | — | `List<ProgressResponse>` | Retrieve progress for a specific taught student (cohort-checked) |
+| **Progress** | GET | `/api/progress/group/{id}` | Yes | TEACHER, ADMIN | — | `List<ProgressResponse>` | Retrieve aggregated progress for an owned group |
+| **Progress** | POST | `/api/progress/level-up/confirm` | Yes | STUDENT | — | `UserResponse` | Confirm CEFR level promotion (returns updated UserResponse DTO) |
 | **Notifications** | GET | `/api/notifications/stream` | Yes | ALL | — | SSE Stream | Subscribe to real-time notifications (Server-Sent Events) |
 | **Notifications** | GET | `/api/notifications/unread-count` | Yes | ALL | — | `Integer` | Retrieve unread notification count |
 | **Notifications** | PATCH | `/api/notifications/{id}/read` | Yes | ALL | — | 200 OK | Mark a notification as read |
@@ -601,6 +612,7 @@ The system registers 3 scheduled background jobs (`@Scheduled`).
 | `OcrException` | `422 Unprocessable Entity` | "Image is unclear, please try again." (Failed to extract legible text from image) |
 | `QuotaExceededException` | `429 Too Many Requests` | "Weekly evaluation limit reached." (Free-tier weekly quota exhausted) |
 | `AIServiceException` | `503 Service Unavailable` | "AI service temporarily unavailable." (All providers in the fallback chain failed) |
+| `AsyncRequestTimeoutException` | `204 No Content` | Graceful completion for timed-out SSE emitter streams (`text/event-stream`) without write errors |
 | `Exception` (catch-all) | `500 Internal Server Error` | Unexpected server runtime exception (`INTERNAL_SERVER_ERROR`) |
 
 ## 9. Diagnostic Rule Segregation & Submission Analytics Engine

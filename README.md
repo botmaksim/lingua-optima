@@ -9,7 +9,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Redis](https://img.shields.io/badge/Redis-7-DC382D?style=for-the-badge&logo=redis&logoColor=white)](https://redis.io/)
 [![Docker](https://img.shields.io/badge/Docker_Compose-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
-[![JaCoCo Coverage](https://img.shields.io/badge/JaCoCo-99.7%25_Lines_%7C_99.3%25_Instr-brightgreen?style=for-the-badge&logo=codecov&logoColor=white)](./docs/BACKEND.md)
+[![JaCoCo Coverage](https://img.shields.io/badge/JaCoCo-99.5%25_Lines_%7C_99.0%25_Instr-brightgreen?style=for-the-badge&logo=codecov&logoColor=white)](./docs/BACKEND.md)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](./LICENSE)
 
 **An enterprise-grade, interactive learning and assessment platform for mastering the English language across the entire CEFR continuum (A1–C2).**  
@@ -69,9 +69,10 @@ Featuring AI-driven task generation, essay grading aligned with IELTS/CEFR rubri
                                                                                     │
                                            ┌────────────────────────────────────────┴────────┐
                                            ▼                                                 ▼
-                              [ Western AI Providers ]                              [ Chinese Providers ]
-                              Gemini 3.8 Flash / Thinking                           DeepSeek V4.1 / Pro
-                              Groq Qwen 27B / Llama 4                               Alibaba Qwen 3.8 Max
+                              [ Global / Proxy Providers ]                          [ Chinese Providers ]
+                              OpenRouter (Default Free Tier)                        DeepSeek V4.1 / Pro
+                              Gemini 3.8 Flash / Thinking                           Alibaba Qwen 3.8 Max
+                              Groq Qwen 27B / Llama 4                               Z.ai GLM-5
                               OpenAI GPT-6 / Claude 5.1                             Moonshot Kimi K3
 ```
 
@@ -91,8 +92,8 @@ Featuring AI-driven task generation, essay grading aligned with IELTS/CEFR rubri
 - **Automated Level-Up Suggestion**: Achieved when a student demonstrates `>= 85%` mastery across `>= 80%` of syllabus topics for their current level.
 
 ### 3. Educator Cohort Management & Multi-Group Deployment
-- **Multi-Cohort Task Generation (`POST /api/tasks/generate-multi`)**: Allows teachers to create a task once and distribute it simultaneously to multiple student groups with unique cohort-scoped assignments.
-- **Cohort-to-Cohort Task Transfer (`POST /api/tasks/{id}/transfer`)**: One-click transfer or copy of assigned tasks from one cohort to another, preserving point budgets and question keys.
+- **Multi-Cohort Task Generation & Assignment (`POST /api/tasks/generate`, `POST /api/tasks/{id}/assign`, `POST /api/tasks/preview`)**: Allows teachers to generate or preview a task once and distribute it simultaneously to multiple student groups with unique cohort-scoped assignments.
+- **Cohort-to-Cohort Task Transfer (`POST /api/groups/{id}/tasks/{taskId}/transfer`)**: One-click transfer or copy of assigned tasks from one cohort to another owned by the educator, preserving point budgets and question keys.
 - **Grading & Feedback Editor**: Teachers can inspect itemized student submissions, provide granular feedback, and override AI-assigned scores without losing AI diagnostics.
 - **Intra-Group Leaderboard**: Student performance is ranked privately within their assigned cohort using anonymized aliases (`displayAlias`), upholding student privacy.
 - **Academic Report Exports**: Comprehensive PDF and CSV exports detailing homework completion statuses, attempt counters, point breakdowns, and teacher remarks.
@@ -103,7 +104,7 @@ Featuring AI-driven task generation, essay grading aligned with IELTS/CEFR rubri
 - Multi-photo attachment support (up to 5 images, aggregate 25 MB limit).
 
 ### 5. Multi-Provider BYOK & Cloudflare Edge AI Proxy
-- **Unified Routing**: Out-of-the-box support for 7 leading AI providers with live model catalog synchronization (`https://ai-proxy.mybsu.online`).
+- **Unified Routing**: Out-of-the-box support for **9 leading AI providers** (`OpenRouter` platform default, `Z.ai` GLM-5, `Groq`, `Gemini`, `OpenAI`, `Anthropic`, `DeepSeek`, `Qwen`, `Kimi`) over a shared OpenAI-compatible abstraction (`AbstractOpenAICompatibleProvider`) with live model catalog synchronization (`https://ai-proxy.mybsu.online`).
 - **AES-256-GCM BYOK Encryption**: User-supplied API keys are encrypted at rest with random 12-byte initialization vectors and 128-bit authentication tags.
 - **Automatic Fallback Chain**: System-level fallback gracefully reroutes failed inference requests to secondary providers before queuing.
 
@@ -201,7 +202,7 @@ Lingua Optima features a dedicated enterprise-grade **Action Audit Logging** sub
    - Request URIs are normalized by stripping UUIDs and numeric IDs.
    - Mapped to standardized semantic domain actions:
      - `AUTH_LOGIN`, `AUTH_REGISTER`, `AUTH_SEND_CODE`, `AUTH_GOOGLE_OAUTH`
-     - `TASK_GENERATE`, `TASK_GENERATE_MULTI`, `TASK_TRANSFER_COHORT`, `TASK_ASSIGN_COHORT`
+     - `TASK_GENERATE`, `TASK_ASSIGN_COHORT`, `TASK_TRANSFER_COHORT`, `TASK_CREATE_CUSTOM`
      - `SUBMISSION_TEXT_EVAL`, `SUBMISSION_IMAGE_EVAL`, `SUBMISSION_TEACHER_OVERRIDE`
      - `CAT_SESSION_START`, `CAT_SESSION_ANSWER`, `CAT_SESSION_COMPLETE`
      - `USER_PROFILE_UPDATE`, `USER_GDPR_ERASURE`, `STUDENT_ALIAS_RENAME`
@@ -218,9 +219,9 @@ Lingua Optima features a dedicated enterprise-grade **Action Audit Logging** sub
   "timestamp": "2026-10-15T10:32:15.892Z",
   "type": "ACTION_AUDIT",
   "requestId": "550e8400-e29b-41d4-a716-446655440000",
-  "action": "TASK_GENERATE_MULTI",
+  "action": "TASK_GENERATE",
   "method": "POST",
-  "uri": "/api/tasks/generate-multi",
+  "uri": "/api/tasks/generate",
   "status": 200,
   "durationMs": 1845,
   "userId": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
@@ -264,14 +265,14 @@ docker compose up --build -d
 ### 2. Local Backend Testing & JaCoCo Verification
 ```bash
 cd backend
-# Runs 401 unit and slice tests, verifies >=99% instructions and >=99% line coverage
+# Runs 484 unit and slice tests, verifies >=99% instructions and >=99% line coverage
 ./gradlew test jacocoTestCoverageVerification
 ```
 
 ### 3. Local Frontend Testing & Production Build
 ```bash
 cd frontend
-# Runs 82 Vitest unit tests and builds optimized production bundles with code splitting
+# Runs 89 Vitest unit tests and builds optimized production bundles with code splitting
 npm install
 npm test
 npm run build
@@ -308,10 +309,12 @@ The system loads environment settings from `.env` in the repository root:
 | `GOOGLE_CLIENT_SECRET` | Google OAuth2 Client Secret | *Google Cloud Console Secret* |
 | `SMTP_HOST` | Gmail SMTP server for 6-digit confirmation codes | `smtp.gmail.com` |
 | `SMTP_PORT` | SMTP port | `587` |
-| `SMTP_USER` | Gmail address for sending verification emails | `mailer@linguaoptima.com` |
-| `SMTP_PASS` | Gmail App Password (16 characters) | `abcd efgh ijkl mnop` |
+| `SMTP_USER` | Gmail address for sending verification emails | *Configured in `.env` (blank default)* |
+| `SMTP_PASS` | Gmail App Password (16 characters) | *Configured in `.env` (blank default)* |
+| `OPENROUTER_API_KEY` | Primary platform default OpenRouter API key (`nvidia/nemotron-3.5-lightning:free`) | *OpenRouter Key* |
 | `GROQ_API_KEY` | System fallback Groq API key | *Groq Console Key* |
 | `GEMINI_API_KEY` | System fallback Google Gemini API key | *Google AI Studio Key* |
+| `ZAI_API_KEY` | Optional system Z.ai GLM-5 API key | *Z.ai API Key* |
 
 ---
 
@@ -330,12 +333,12 @@ lingua_optima/
 ├── backend/                       # Spring Boot 3 + Java 21 REST API
 │   ├── src/main/java/             # Controllers, Services, Repositories, Domain, Config
 │   ├── src/main/resources/        # application.yml, logback-spring.xml, Flyway migrations, pronunciation_packs.json
-│   └── src/test/java/             # 401 unit & slice tests, 99.7% lines | 99.3% instructions
+│   └── src/test/java/             # 484 unit & slice tests, 99.5% lines | 99.0% instructions
 ├── frontend/                      # React 18 + TypeScript + Vite PWA (Route-based Code Splitting)
 │   ├── src/components/            # Student, Teacher, Auth, and Common UI components
 │   ├── src/pages/                 # Landing, Dashboards, Privacy Policy, Terms, Help Center
 │   ├── src/store/                 # Zustand state stores (auth, task, ui, notification)
-│   └── src/test/                  # 82 Vitest unit and component tests
+│   └── src/test/                  # 89 Vitest unit and component tests
 ├── scripts/                       # Curriculum seeding & vocabulary enrichment scripts
 ├── docs/                          # In-depth architectural specifications
 │   ├── presentation.html          # Interactive Project Presentation (Pitch Deck)

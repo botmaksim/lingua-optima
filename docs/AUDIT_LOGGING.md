@@ -23,7 +23,7 @@ Lingua Optima features enterprise-grade **Action Audit Logging** and **Distribut
 +---------------------------------------------------------------------------------------------------+
 |  JwtAuthenticationFilter                                                                          |
 |  - Validates JWT & resolves User identity                                                         |
-|  - Enriches SLF4J MDC with userId, userEmail, userRole                                            |
+|  - Enriches SLF4J MDC with userId, userEmail, userRole (used as fallback if SecurityContext clears) |
 +-------------------------------------------------+-------------------------------------------------+
                                                   |
                                                   v

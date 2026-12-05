@@ -10,7 +10,7 @@ The worker executes globally on the Cloudflare Edge network (with outbound egres
 
 | Proxy Route | Upstream Target API / Function | Configuration Key in `.env` / Usage |
 | :--- | :--- | :--- |
-| `https://ai-proxy.mybsu.online/models/:provider` | **Live upstream model scraping from official provider docs** (`ai.google.dev`, `console.groq.com`, `docs.anthropic.com`, `api-docs.deepseek.com`, etc.) | Used by frontend (`useProviderModels`) for real-time model catalog synchronization |
+| `https://ai-proxy.mybsu.online/models/:provider` | **Live upstream model scraping from official provider docs** (`ai.google.dev`, `console.groq.com`, `docs.anthropic.com`, `api-docs.deepseek.com`, Z.ai docs, etc.) | Used by frontend (`useProviderModels`) for real-time model catalog synchronization |
 | `https://<domain>/groq/*` | `https://api.groq.com/*` | `GROQ_BASE_URL=https://<domain>/groq/openai/v1` |
 | `https://<domain>/gemini/*` | `https://generativelanguage.googleapis.com/*` | `GEMINI_BASE_URL=https://<domain>/gemini` |
 | `https://<domain>/openai/*` | `https://api.openai.com/*` | `OPENAI_BASE_URL=https://<domain>/openai/v1` |
@@ -18,6 +18,7 @@ The worker executes globally on the Cloudflare Edge network (with outbound egres
 | `https://<domain>/deepseek/*` | `https://api.deepseek.com/*` | `DEEPSEEK_BASE_URL=https://<domain>/deepseek` |
 | `https://<domain>/qwen/*` | `https://dashscope-intl.aliyuncs.com/*` | `QWEN_BASE_URL=https://<domain>/qwen/compatible-mode/v1` |
 | `https://<domain>/kimi/*` | `https://api.moonshot.cn/*` | `KIMI_BASE_URL=https://<domain>/kimi/v1` |
+| `https://<domain>/zai/*` | `https://open.bigmodel.cn/*` | Reverse-proxy route for Z.ai (GLM-5) API traffic via Cloudflare Edge |
 | `https://<domain>/health` | Service health probe | Returns `{"status":"UP"}` |
 
 ---

@@ -230,6 +230,14 @@ async function scrapeLiveModelsFromDocs(providerKey) {
             knownMap.set(id, { id, label: id, badge: "Live Docs" });
           }
         }
+      } else if (providerKey === "ZAI") {
+        const matches = html.match(/glm-[45](?:\.[0-9]+)?(?:-[a-z0-9-]+)?/gi) || [];
+        for (const rawId of matches) {
+          const id = rawId.toLowerCase();
+          if (!knownMap.has(id)) {
+            knownMap.set(id, { id, label: id, badge: "Live Docs" });
+          }
+        }
       }
     }
   } catch (_) {
@@ -313,6 +321,9 @@ export default {
     } else if (pathname.startsWith("/kimi/")) {
       targetHost = "api.moonshot.cn";
       targetPath = pathname.replace(/^\/kimi/, "");
+    } else if (pathname.startsWith("/zai/")) {
+      targetHost = "open.bigmodel.cn";
+      targetPath = pathname.replace(/^\/zai/, "");
     } else if (pathname === "/" || pathname === "/health") {
       return new Response(JSON.stringify({ status: "UP", service: "Lingua Optima AI Proxy" }), {
         status: 200,
@@ -322,7 +333,7 @@ export default {
       return new Response(
         JSON.stringify({
           error:
-            "Unknown route. Use /models/:provider, /openrouter/*, /groq/*, /gemini/*, /openai/*, /anthropic/*, /deepseek/*, /qwen/*, or /kimi/*",
+            "Unknown route. Use /models/:provider, /openrouter/*, /groq/*, /gemini/*, /openai/*, /anthropic/*, /deepseek/*, /qwen/*, /kimi/*, or /zai/*",
         }),
         { status: 404, headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }
       );

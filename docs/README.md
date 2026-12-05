@@ -180,20 +180,21 @@ lingua_optima/
 │   │   ├── LinguaOptimaApplication.java
 │   │   │
 │   │   ├── config/                          ── Configuration
-│   │   │   ├── SecurityConfig.java          — Filter chain, CORS, JWT filter
-│   │   │   ├── JwtAuthenticationFilter.java — Bearer token extraction → SecurityContext
+│   │   │   ├── SecurityConfig.java          — Filter chain (permits ASYNC/ERROR for SSE), CORS, JWT filter
+│   │   │   ├── ActionAuditFilter.java       — Structured JSON audit logging & MDC trace filter (with MDC fallback)
+│   │   │   ├── JwtAuthenticationFilter.java — Bearer token extraction → SecurityContext & MDC
 │   │   │   ├── RedisConfig.java             — RedisTemplate and serializers
 │   │   │   ├── CorsConfig.java              — Allowed origins configuration
 │   │   │   ├── SchedulingConfig.java        — @EnableScheduling
 │   │   │   └── WebConfig.java               — Multipart upload limit (10MB)
 │   │   │
 │   │   ├── controller/                      ── REST API
-│   │   │   ├── AuthController.java          — /register, /login, /google, /refresh, /logout, /logout-all, /forgot-password
-│   │   │   ├── UserController.java          — /me (GET, PUT, DELETE), /me/password
-│   │   │   ├── TaskController.java          — /generate, /preview, /{id}/assign, /template
+│   │   │   ├── AuthController.java          — /register, /login, /google, /refresh, /logout, /logout-all, /forgot-password, /send-verification-code
+│   │   │   ├── UserController.java          — /me (GET, PUT, DELETE), /me/password, /{id}/name
+│   │   │   ├── TaskController.java          — /generate, /preview, /{id}/assign, /{id}/save-template, /template, /custom, /{id}, /takeover, /generation-status, /explain-sentence
 │   │   │   ├── SessionController.java       — /start, /active, /{id}/next-question, /{id}/answer, /{id}/complete
-│   │   │   ├── SubmissionController.java    — /text, /image, /{id}, /my, /{id}/override
-│   │   │   ├── GroupController.java         — Group CRUD + student membership management
+│   │   │   ├── SubmissionController.java    — /text, /image, /{id}, /my, /me, /teacher, /{id}/override
+│   │   │   ├── GroupController.java         — Group CRUD, invitations, cohort tasks & transfer
 │   │   │   ├── ProgressController.java      — /me, /student/{id}, /group/{id}
 │   │   │   ├── NotificationController.java  — /stream (SSE), /unread-count, /{id}/read
 │   │   │   ├── SubscriptionController.java  — /me, /upgrade, /downgrade, /usage
@@ -270,15 +271,18 @@ lingua_optima/
 │   │   │   ├── EncryptionService.java       — AES-256-GCM authenticated encryption
 │   │   │   ├── LeaderboardService.java      — Privacy-preserving intra-group leaderboard
 │   │   │   └── ai/
-│   │   │       ├── AIBrokerService.java     — Provider/model routing, caching, and fallback chain
-│   │   │       ├── AIProvider.java          — Provider interface: complete(prompt) → String
-│   │   │       ├── GroqProvider.java        — Llama 3.3 70B / Llama 4 (free tier & BYOK)
-│   │   │       ├── GeminiProvider.java      — Gemini 2.5 Flash / 3.0 (free tier & BYOK)
-│   │   │       ├── OpenAIProvider.java      — GPT-5 / GPT-4.1 / o4-mini (BYOK)
-│   │   │       ├── AnthropicProvider.java   — Claude Sonnet 4.6 / Opus 4.6 (BYOK)
-│   │   │       ├── DeepSeekProvider.java    — DeepSeek V3.2 / R1 (BYOK, no geo-block)
-│   │   │       ├── QwenProvider.java        — Alibaba Qwen 3 235B / QwQ (BYOK, no geo-block)
-│   │   │       └── KimiProvider.java        — Moonshot Kimi K2 / 128K (BYOK, no geo-block)
+│   │   │       ├── AIBrokerService.java     — OpenRouter default + Groq/Gemini fallback chain & isolated BYOK routing
+│   │   │       ├── AIProvider.java          — Provider interface: complete(prompt) → String, isConfigured()
+│   │   │       ├── AbstractOpenAICompatibleProvider.java — Shared OpenAI chat-completions base (7 providers)
+│   │   │       ├── OpenRouterProvider.java  — OpenRouter default (`nvidia/nemotron-3.5-lightning:free`)
+│   │   │       ├── ZaiProvider.java         — Z.ai GLM-5 (BYOK & system fallback)
+│   │   │       ├── GroqProvider.java        — Llama 3.3 70B / Llama 4 (fallback & BYOK)
+│   │   │       ├── GeminiProvider.java      — Gemini Flash / Pro (fallback & BYOK)
+│   │   │       ├── OpenAIProvider.java      — GPT-6 / GPT-5 / o4-mini (BYOK)
+│   │   │       ├── AnthropicProvider.java   — Claude 5.x / Sonnet 4.6 (BYOK)
+│   │   │       ├── DeepSeekProvider.java    — DeepSeek V4.1 / Pro (BYOK, no geo-block)
+│   │   │       ├── QwenProvider.java        — Alibaba Qwen 3.8 Max / Flash (BYOK, no geo-block)
+│   │   │       └── KimiProvider.java        — Moonshot Kimi K3 / K2.7 (BYOK, no geo-block)
 │   │   │
 │   │   ├── scheduler/                       ── Scheduled CRON Jobs
 │   │   │   ├── StreakScheduler.java          — 01:00 daily: streak verification
@@ -311,12 +315,12 @@ lingua_optima/
     ├── tailwind.config.ts              — Color palette and typography
     ├── public/
     │   ├── manifest.json               — PWA manifest
-    │   └── sw.js                       — Service Worker
+    │   └── sw.js                       — Service Worker (`lingua-optima-v3`: Network-First HTML, Cache-First `/assets/*`)
     └── src/
         ├── main.tsx
         ├── App.tsx                     — Router and application layout
         ├── constants/
-        │   └── aiModels.ts             — 2026 AI provider and model catalog (7 providers)
+        │   └── aiModels.ts             — AI provider & live-synced model catalog (9 providers)
         ├── api/                        — 12 Axios API client modules
         │   ├── axiosInstance.ts        — Interceptors and silent JWT refresh
         │   ├── authApi.ts
@@ -552,13 +556,18 @@ erDiagram
 | PUT | `/api/users/{id}/name` | TEACHER | Update displayed roster name/alias for an enrolled student |
 | DELETE | `/api/users/me` | Any | Delete account and anonymize data (GDPR Right to Erasure) |
 | **Tasks** | | | |
-| POST | `/api/tasks/generate` | Any | Generate a new exercise, reading comprehension, or speaking practice task via AI (supports reading & speaking parameters, Eco Mode, topic catalog, custom topics) |
-| POST | `/api/tasks/generate-multi` | TEACHER | Generate a task once and batch-distribute individual scoped assignments simultaneously across multiple teacher cohorts |
+| POST | `/api/tasks/generate` | Any | Generate a new exercise, reading comprehension, essay, or speaking practice task via AI (supports `groupIds` direct assignment, Eco Mode, topic catalog, custom topics) |
 | POST | `/api/tasks/preview` | Any | Preview an AI-generated task, reading comprehension passage, or speaking practice text without saving |
+| POST | `/api/tasks/custom` | Any | Create a custom manually authored task |
 | GET | `/api/tasks` | Any | List accessible tasks and assignments |
 | GET | `/api/tasks/{id}` | Any | Retrieve a specific task by ID |
+| PUT | `/api/tasks/{id}` | TEACHER | Update an existing task's configuration, questions, and points (creator/admin protected) |
 | POST | `/api/tasks/{id}/assign` | TEACHER | Assign a task to one or more student groups with custom points |
 | POST | `/api/tasks/template` | TEACHER | Save a task as a reusable template |
+| POST | `/api/tasks/{id}/save-template` | TEACHER | Clone an existing task into teacher's reusable template catalog |
+| GET | `/api/tasks/generation-status` | Any | Check active generation lease status for concurrent request protection |
+| POST | `/api/tasks/takeover` | Any | Take over an active task generation lock from another device session |
+| POST | `/api/tasks/explain-sentence` | Any | Request contextual AI grammar breakdown & translation for a sentence |
 | **Sessions (CAT)** | | | |
 | POST | `/api/sessions/start` | STUDENT | Start a new Computerized Adaptive Test session |
 | GET | `/api/sessions/active` | STUDENT | Resume an interrupted adaptive session |
@@ -574,6 +583,11 @@ erDiagram
 | PUT | `/api/submissions/{id}/override` | TEACHER | Override AI score, persist adjusted error highlights/corrections and question item statuses, update diagnostic feedback, and attach teacher comment |
 | **Groups** | | | |
 | GET | `/api/groups` | TEACHER | List the teacher's student groups |
+| GET | `/api/groups/invitations/pending` | STUDENT | List pending cohort invitations awaiting student confirmation |
+| POST | `/api/groups/{id}/invitation/accept` | STUDENT | Accept a cohort invitation |
+| POST | `/api/groups/{id}/invitation/decline` | STUDENT | Decline a cohort invitation |
+| GET | `/api/groups/{id}/tasks` | TEACHER | List tasks assigned to a cohort with completion metrics |
+| POST | `/api/groups/{id}/tasks/{taskId}/transfer` | TEACHER | Move or copy an assigned task to another owned cohort |
 | POST | `/api/groups` | TEACHER | Create a new student group |
 | POST | `/api/groups/{id}/students` | TEACHER | Add a student to a group (or reactivate a soft-deleted student) |
 | DELETE | `/api/groups/{id}/students/{uid}` | TEACHER | Remove a student from a group (soft delete) |
@@ -617,7 +631,7 @@ erDiagram
 | `/terms` | TermsOfService | Public | Terms of Service (Academic integrity, educator rights, fair use quotas) |
 | `/help` | HelpCenter | Public | Help Center & FAQ with searchable knowledge base and interactive accordions |
 | `/student` | Dashboard | STUDENT | Student dashboard with Learning Modules & Practice Modes grid |
-| `/student/generate` | GenerateTask | STUDENT | Self-service AI task generator (A1–C2, 7 AI providers) |
+| `/student/generate` | GenerateTask | STUDENT | Self-service AI task generator (A1–C2, 9 AI providers + Platform OpenRouter) |
 | `/student/task/:taskId` | TaskView | STUDENT | Interactive task completion view |
 | `/student/session/:assignmentId?` | AdaptiveSession | STUDENT | Computerized Adaptive Test (CAT) runner & Diagnostic Hub |
 | `/student/ocr` | OcrSubmit | STUDENT | Handwritten homework photo upload (Zero-Retention RAM OCR) |
@@ -702,31 +716,30 @@ flowchart TD
 
 ### Providers
 
-| Task | Primary Provider | Free-Tier Limit | Fallback Chain |
+| Task | Primary Provider | Free-Tier Strategy | Fallback Chain |
 |---|---|---|---|
-| Task Generation | Groq (Qwen 3.8 27B / GPT-OSS 120B / Llama 4, proxied via Cloudflare) | 14,400 req/day | → Gemini → retry → queue |
-| Essay Scoring | Gemini 3.8 Flash / 3.8 Extended Thinking (proxied via Cloudflare) | 1,500 req/day | → Groq → retry → queue |
-| Homework OCR | Tesseract (tess4j, local in-memory) | Unlimited | `OcrException` → HTTP 422 |
-| User's Own Key (BYOK & Live Model Selector) | **7 Providers + Live Vendor Model Sync (`/models/:provider`)**:<br/>• Google Gemini (`gemini-3.8-flash`, `gemini-3.8-live-extended-thinking`, `gemini-3.7-flash`, `gemini-3.6-flash`)<br/>• OpenAI (`gpt-6-astra`, `gpt-6.1-sol`, `gpt-6-luna`, `gpt-5.6-sol`, `o4-mini`)<br/>• Anthropic (`claude-fable-5-1`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`)<br/>• DeepSeek (`deepseek-flash` V4.1, `deepseek-v4-pro` - no geo-block)<br/>• Alibaba Qwen (`qwen3.8-max`, `qwen3.8-flash`, `qwen3.8-27b` - no geo-block)<br/>• Moonshot Kimi (`kimi-k3`, `kimi-k2.7-code` - no geo-block)<br/>• Groq (`qwen/qwen3.8-27b`, `openai/gpt-oss-120b`, `llama-4-maverick`) | Per user's plan | Key failure → HTTP 402 |
+| Task Generation & Evaluation | **OpenRouter** (`nvidia/nemotron-3.5-lightning:free`, honoring `preferredModel` if set on OpenRouter) | Platform free-tier routing | → Groq → Gemini → queue |
+| Homework OCR | Tesseract (`tess4j`, local in-memory Zero-Retention) | Unlimited local execution | `OcrException` → HTTP 422 |
+| User's Own Key (BYOK & Live Model Selector) | **9 Providers + Live Vendor Model Sync (`/models/:provider`)**:<br/>• OpenRouter (`nvidia/nemotron-3.5-lightning:free` & catalog)<br/>• Z.ai GLM-5 (`glm-5`)<br/>• Google Gemini (`gemini-3.8-flash`, `gemini-3.8-live-extended-thinking`, `gemini-3.7-flash`, `gemini-3.6-flash`)<br/>• OpenAI (`gpt-6-astra`, `gpt-6.1-sol`, `gpt-6-luna`, `gpt-5.6-sol`, `o4-mini`)<br/>• Anthropic (`claude-fable-5-1`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`)<br/>• DeepSeek (`deepseek-flash` V4.1, `deepseek-v4-pro` - no geo-block)<br/>• Alibaba Qwen (`qwen3.8-max`, `qwen3.8-flash`, `qwen3.8-27b` - no geo-block)<br/>• Moonshot Kimi (`kimi-k3`, `kimi-k2.7-code` - no geo-block)<br/>• Groq (`qwen/qwen3.8-27b`, `openai/gpt-oss-120b`, `llama-4-maverick`) | Per user's plan | Key failure → HTTP 402 |
 
-> **Cloudflare Edge AI Proxy & Live Model Sync**: To bypass regional IP restrictions (e.g. Cloudflare GeoIP blocks affecting Groq or regional bans in RU/BY) and keep model lists up to date with official vendor documentation, all outgoing AI requests and model catalog lookups (`/models/:provider`) are routed through our Cloudflare Worker (`https://ai-proxy.mybsu.online`, `cloudflare-proxy/worker.js`). Chinese providers (DeepSeek, Qwen, Kimi) work directly without restrictions.
+> **Cloudflare Edge AI Proxy & Live Model Sync**: To bypass regional IP restrictions and keep model lists up to date with official vendor documentation, outgoing AI requests and model catalog lookups (`/models/:provider`) route through our Cloudflare Worker (`https://ai-proxy.mybsu.online`, `cloudflare-proxy/worker.js`) covering Western providers as well as Z.ai (`/zai/*`). Chinese providers (DeepSeek, Qwen, Kimi) also work directly without geo-restrictions.
 
 ### Fallback Chain
 
 ```mermaid
 flowchart TD
-    REQ["AI Request"] --> OWN{"Own API Key?"}
-    OWN -->|Yes| USER_PROV["User's Provider"]
+    REQ["AI Request"] --> OWN{"BYOK Key for Selected Provider?"}
+    OWN -->|Yes| USER_PROV["User's Selected Provider"]
     USER_PROV -->|OK| DONE["Result Returned"]
     USER_PROV -->|Error| ERR402["402: Check API Key"]
 
-    OWN -->|No| P1["1. Groq"]
+    OWN -->|No / Platform OpenRouter| P1["1. OpenRouter (Default)"]
     P1 -->|OK| DONE
-    P1 -->|429/5xx| P2["2. Gemini"]
+    P1 -->|Error| P2["2. Groq"]
     P2 -->|OK| DONE
-    P2 -->|Fail| P3["3. Retry Groq (60s)"]
+    P2 -->|Error| P3["3. Gemini"]
     P3 -->|OK| DONE
-    P3 -->|Fail| QUEUE["202: Request Queued"]
+    P3 -->|Fail| QUEUE["503 / Queued"]
 ```
 
 ---
@@ -749,7 +762,7 @@ flowchart TD
 
 ### Payment Stub
 
-`PaymentService.processPayment(Translate dropdown)` **always** returns `{success: true, transactionId: "STUB-xxx"}`.
+`PaymentService.processPayment(...)` **always** returns `{success: true, transactionId: "STUB-xxx"}`. (Educator tier configured at `$29.99/mo` via `PricingProperties`).
 
 The error-handling infrastructure is fully implemented:
 
@@ -788,7 +801,6 @@ While the stub never throws these errors during normal operation, both the front
 | `rate_limit:{userId}:auth` | STRING | 15 minutes | Authentication attempt rate limiter |
 | `verification_code:{email}` | STRING | 10 minutes | 6-digit registration confirmation code |
 | `verification_cooldown:{email}` | STRING | 60 seconds | Cooldown timer between verification code dispatches |
-| `ai_cache:{sha256(prompt)}` | STRING | 1 hour | Content-addressable cache for identical task prompts |
 | `notifications:{userId}` | LIST | 7 days | Pending notification queue for SSE delivery |
 
 ---
@@ -826,13 +838,13 @@ Lingua Optima maintains three automated Spring Boot CRON schedulers along with a
 
 1. **Streak Validation Worker (`StreakScheduler.java`)**:
    - **CRON**: `@Scheduled(cron = "0 0 1 * * *")` (Daily at 01:00 UTC).
-   - **Logic**: Inspects all active students via `GamificationService.applyDailyStreakCheck(Translate dropdown)`. If a student did not complete any learning task or test yesterday:
+   - **Logic**: Inspects all active students via `GamificationService.applyDailyStreakCheck()`. If a student did not complete any learning task or test yesterday:
      - Automatically spends one freeze token (`freezeTokens - 1`) to protect their study streak.
      - If no freeze tokens remain, resets their streak counter (`streakCount = 0`).
 
 2. **Weekly Quota Reset Worker (`UsageResetScheduler.java`)**:
    - **CRON**: `@Scheduled(cron = "0 0 0 * * MON")` (Weekly Mondays at 00:00 UTC).
-   - **Logic**: Calls `UsageService.resetWeeklyCounters(Translate dropdown)`. Resets all free-tier evaluation (`weekEvaluations`) and handwriting OCR (`weekOcrUploads`) counters to zero.
+   - **Logic**: Calls `UsageService.resetWeeklyCounters()`. Resets all free-tier evaluation (`weekEvaluations`) and handwriting OCR (`weekOcrUploads`) counters to zero.
 
 3. **Contextual Diagnostic Reminder Worker (`NotificationScheduler.java`)**:
    - **CRON**: `@Scheduled(cron = "0 0 9 * * *")` (Daily at 09:00 UTC).
