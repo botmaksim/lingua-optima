@@ -226,5 +226,10 @@ class GlobalExceptionHandlerTest {
         doReturn(null).when(mismatchNullType).getRequiredType();
         ResponseEntity<ErrorResponse> r3Null = handler.handleTypeMismatch(mismatchNullType);
         assertTrue(r3Null.getBody().getMessage().contains("unknown"));
+
+        ResponseEntity<Void> asyncTimeoutRes = handler.handleAsyncRequestTimeout(
+            new org.springframework.web.context.request.async.AsyncRequestTimeoutException()
+        );
+        assertEquals(HttpStatus.NO_CONTENT, asyncTimeoutRes.getStatusCode());
     }
 }

@@ -482,5 +482,46 @@ class AIBrokerServiceTest {
         assertEquals("{\"groq_fallback\": true}", genResult);
         verify(groqProvider).complete("prompt");
     }
+
+    @Test
+    void testPreferredOpenRouterModelOverrideIgnoresOtherByokKeys() throws Exception {
+        ApiKey openAiKey = ApiKey.builder()
+            .id(UUID.randomUUID())
+            .user(user)
+            .provider(AIProvider.OPENAI)
+            .encryptedKey("encKey")
+            .build();
+        user.setPreferredProvider(AIProvider.OPENROUTER);
+        user.setPreferredModel("baidu/ernie-5.0:free");
+
+        when(openRouterProvider.getProviderName()).thenReturn("OPENROUTER");
+        when(openRouterProvider.isConfigured()).thenReturn(true);
+        when(openRouterProvider.complete("prompt", "baidu/ernie-5.0:free")).thenReturn("{\"ernie\": true}");
+        when(apiKeyRepository.findAllByUserId(user.getId())).thenReturn(List.of(openAiKey));
+
+        AIBrokerService brokerWithOr = new AIBrokerService(
+            groqProvider,
+            geminiProvider,
+            openRouterProvider,
+            apiKeyRepository,
+            encryptionService,
+            pendingAiTaskRepository,
+            restTemplate,
+            objectMapper,
+            stringRedisTemplate
+        );
+
+        String result = brokerWithOr.generateTaskContent("prompt", user);
+        assertEquals("{\"ernie\": true}", result);
+        verify(openRouterProvider).complete("prompt", "baidu/ernie-5.0:free");
+        verifyNoInteractions(encryptionService);
+
+        AIBrokerService emptyBroker = new AIBrokerService(
+            null, null, null,
+            apiKeyRepository, encryptionService, pendingAiTaskRepository,
+            restTemplate, objectMapper, stringRedisTemplate
+        );
+        assertThrows(AIServiceException.class, () -> emptyBroker.generateTaskContent("prompt", null));
+    }
 }
 

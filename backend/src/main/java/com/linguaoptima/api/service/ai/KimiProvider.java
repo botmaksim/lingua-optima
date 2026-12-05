@@ -4,32 +4,22 @@
  */
 package com.linguaoptima.api.service.ai;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.*;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
-
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 
 /**
  * @brief Moonshot AI Kimi API provider integration supporting BYOK user keys and Kimi K3 / K2.7 inference.
  */
 @Component
-public class KimiProvider implements AIProvider {
+public class KimiProvider extends AbstractOpenAICompatibleProvider {
 
     /** @brief Default Kimi model identifier. */
     public static final String DEFAULT_MODEL = "kimi-k3";
 
-    private final String apiKey;
-    private final String baseUrl;
-    private final String modelName;
-    private final RestTemplate restTemplate;
-    private final ObjectMapper objectMapper;
+    private static final String DEFAULT_BASE_URL = "https://api.moonshot.cn/v1";
 
     /**
      * @brief Constructs a KimiProvider with injected API key, base URL, and HTTP client components.
@@ -63,11 +53,7 @@ public class KimiProvider implements AIProvider {
         RestTemplate restTemplate,
         ObjectMapper objectMapper
     ) {
-        this.apiKey = apiKey;
-        this.baseUrl = baseUrl;
-        this.modelName = Objects.requireNonNullElse(modelName, DEFAULT_MODEL);
-        this.restTemplate = restTemplate;
-        this.objectMapper = objectMapper;
+        super(apiKey, baseUrl, modelName, DEFAULT_MODEL, restTemplate, objectMapper);
     }
 
     /**
@@ -77,7 +63,7 @@ public class KimiProvider implements AIProvider {
      * @param objectMapper Jackson JSON mapper.
      */
     public KimiProvider(String apiKey, RestTemplate restTemplate, ObjectMapper objectMapper) {
-        this(apiKey, "https://api.moonshot.cn/v1", restTemplate, objectMapper);
+        this(apiKey, DEFAULT_BASE_URL, restTemplate, objectMapper);
     }
 
     /**
@@ -86,7 +72,7 @@ public class KimiProvider implements AIProvider {
      * @param objectMapper Jackson JSON mapper.
      */
     public KimiProvider(RestTemplate restTemplate, ObjectMapper objectMapper) {
-        this("dummy-kimi-key", "https://api.moonshot.cn/v1", restTemplate, objectMapper);
+        this("dummy-kimi-key", DEFAULT_BASE_URL, restTemplate, objectMapper);
     }
 
     /**
@@ -96,38 +82,5 @@ public class KimiProvider implements AIProvider {
     @Override
     public String getProviderName() {
         return "KIMI";
-    }
-
-    /**
-     * @brief Sends chat completion request to Moonshot AI Kimi API using the configured model.
-     * @param prompt Input prompt text.
-     * @return Model response text.
-     * @throws Exception if HTTP exchange fails or non-2xx status code is returned.
-     */
-    @Override
-    public String complete(String prompt) throws Exception {
-        String url = baseUrl.replaceAll("/+$", "") + "/chat/completions";
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.setBearerAuth(apiKey);
-
-        Map<String, Object> body = Map.of(
-            "model", modelName,
-            "messages", List.of(
-                Map.of("role", "system", "content", "You are an English language testing expert. Respond strictly with valid JSON."),
-                Map.of("role", "user", "content", prompt)
-            )
-        );
-
-        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
-        ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.POST, entity, String.class);
-
-        if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
-            JsonNode root = objectMapper.readTree(response.getBody());
-            return root.path("choices").get(0).path("message").path("content").asText();
-        }
-
-        throw new RuntimeException("Kimi API returned status: " + response.getStatusCode());
     }
 }

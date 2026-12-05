@@ -158,7 +158,9 @@ public class SessionService {
         TaskQuestion question = taskQuestionRepository.findById(request.getQuestionId())
             .orElseThrow(() -> new ResourceNotFoundException("Question not found: " + request.getQuestionId()));
 
-        boolean isCorrect = question.getCorrectAnswer().trim().equalsIgnoreCase(request.getAnswer().trim());
+        String givenAnswer = request.getAnswer() != null ? request.getAnswer() : "";
+        boolean isCorrect = question.getCorrectAnswer() != null
+            && SubmissionService.matchesNormalizedAnswer(givenAnswer, question.getCorrectAnswer());
 
         int oldDiff = session.getCurrentDifficulty();
         int newDiff = isCorrect ? Math.min(oldDiff + 1, 4) : Math.max(oldDiff - 1, 1);
@@ -172,7 +174,7 @@ public class SessionService {
         Map<String, Object> ansMap = new HashMap<>();
         ansMap.put("questionId", question.getId().toString());
         ansMap.put("questionText", question.getQuestionText() != null ? question.getQuestionText() : "");
-        ansMap.put("givenAnswer", request.getAnswer());
+        ansMap.put("givenAnswer", givenAnswer);
         ansMap.put("correctAnswer", question.getCorrectAnswer());
         ansMap.put("isCorrect", isCorrect);
         ansMap.put("difficulty", oldDiff);
@@ -221,11 +223,13 @@ public class SessionService {
         session.setLastActiveAt(LocalDateTime.now());
 
         List<Map<String, Object>> answers = parseAnswers(session.getAnswersJson());
-        double mastery = alreadyCompleted ? 0.0 : completeSessionInternal(session, student, answers);
+        double mastery = alreadyCompleted
+            ? computeWeightedMastery(answers)
+            : completeSessionInternal(session, student, answers);
         sessionStateRepository.save(session);
 
         Submission sub = submissionRepository.findByAssignmentId(session.getAssignment().getId()).stream()
-            .findFirst()
+            .max(Comparator.comparing(Submission::getSubmittedAt, Comparator.nullsLast(Comparator.naturalOrder())))
             .orElseGet(() -> submissionRepository.save(Submission.builder()
                 .assignment(session.getAssignment())
                 .student(student)
@@ -251,7 +255,7 @@ public class SessionService {
      * @param answers Parsed list of all recorded answers in the session.
      * @return Rounded mastery score between 0.0 and 1.0.
      */
-    private double completeSessionInternal(SessionState session, User student, List<Map<String, Object>> answers) {
+    private double computeWeightedMastery(List<Map<String, Object>> answers) {
         int correctDiffSum = 0;
         int totalDiffSum = 0;
 
@@ -264,7 +268,11 @@ public class SessionService {
         }
 
         double score = totalDiffSum > 0 ? (double) correctDiffSum / totalDiffSum : 0.0;
-        double roundedScore = Math.round(score * 100.0) / 100.0;
+        return Math.round(score * 100.0) / 100.0;
+    }
+
+    private double completeSessionInternal(SessionState session, User student, List<Map<String, Object>> answers) {
+        double roundedScore = computeWeightedMastery(answers);
 
         TaskAssignment assignment = session.getAssignment();
         assignment.setStatus(AssignmentStatus.SUBMITTED);

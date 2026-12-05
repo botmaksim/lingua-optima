@@ -335,5 +335,16 @@ class PromptTemplatesTest {
         );
         assertNotNull(promptNullSentence);
         assertTrue(promptNullSentence.contains("C1"));
+
+        com.linguaoptima.api.dto.request.TaskParamsRequest readingParams = com.linguaoptima.api.dto.request.TaskParamsRequest.builder()
+            .cefrLevel(CefrLevel.B2)
+            .grammarTopic("Environmental Policy")
+            .build();
+        String readingWithRuleAndVocab = PromptTemplates.buildReadingGenerationPrompt(readingParams, "Third Conditional", "mitigation, renewable");
+        assertTrue(readingWithRuleAndVocab.contains("Third Conditional"));
+        assertTrue(readingWithRuleAndVocab.contains("mitigation, renewable"));
+
+        String readingWithRuleOnly = PromptTemplates.buildReadingGenerationPrompt(readingParams, "Passive Voice", " ");
+        assertTrue(readingWithRuleOnly.contains("Target Grammar Focus: Passive Voice"));
     }
 }

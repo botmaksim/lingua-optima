@@ -4,18 +4,23 @@
  */
 package com.linguaoptima.api.service;
 
+import com.linguaoptima.api.domain.Group;
 import com.linguaoptima.api.domain.GroupStudent;
 import com.linguaoptima.api.domain.ProgressRecord;
 import com.linguaoptima.api.domain.User;
 import com.linguaoptima.api.domain.enums.CefrLevel;
 import com.linguaoptima.api.domain.enums.NotificationType;
+import com.linguaoptima.api.domain.enums.Role;
 import com.linguaoptima.api.dto.response.ProgressResponse;
+import com.linguaoptima.api.exception.ForbiddenException;
+import com.linguaoptima.api.repository.GroupRepository;
 import com.linguaoptima.api.repository.GroupStudentRepository;
 import com.linguaoptima.api.repository.ProgressRecordRepository;
 import com.linguaoptima.api.repository.UserRepository;
 import com.linguaoptima.api.util.CefrTopicRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +38,7 @@ public class ProgressService {
 
     private final ProgressRecordRepository progressRecordRepository;
     private final GroupStudentRepository groupStudentRepository;
+    private final GroupRepository groupRepository;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
 
@@ -216,6 +222,26 @@ public class ProgressService {
      */
     @Transactional(readOnly = true)
     public List<ProgressResponse> getProgressForStudent(UUID studentId) {
+        return getProgressForStudent(studentId, null);
+    }
+
+    /**
+     * @brief Retrieves progress records for a student after validating teacher/student authorization.
+     * @param studentId Target student UUID.
+     * @param requester Authenticated requesting user (optional for internal service calls).
+     * @return List of ProgressResponse DTOs.
+     * @throws ForbiddenException if requester is not the student, their instructor, or an admin.
+     */
+    @Transactional(readOnly = true)
+    public List<ProgressResponse> getProgressForStudent(UUID studentId, User requester) {
+        if (requester != null && requester.getRole() != Role.ADMIN && !studentId.equals(requester.getId())) {
+            boolean teachesStudent = requester.getRole() == Role.TEACHER
+                && groupRepository.findByTeacher(requester).stream()
+                    .anyMatch(g -> groupStudentRepository.existsByGroupIdAndStudentIdAndIsActiveTrue(g.getId(), studentId));
+            if (!teachesStudent) {
+                throw new ForbiddenException("Access denied: You are not an instructor of this student.");
+            }
+        }
         return progressRecordRepository.findByStudentId(studentId).stream()
             .map(ProgressResponse::fromEntity)
             .collect(Collectors.toList());
@@ -240,6 +266,24 @@ public class ProgressService {
      */
     @Transactional(readOnly = true)
     public List<ProgressResponse> getGroupProgress(UUID groupId) {
+        return getGroupProgress(groupId, null);
+    }
+
+    /**
+     * @brief Aggregates progress metrics across all active students in a group after verifying ownership.
+     * @param groupId Unique identifier of the group.
+     * @param requester Authenticated educator or admin principal (optional for internal calls).
+     * @return Aggregated list of ProgressResponse DTOs per topic.
+     * @throws ForbiddenException if requester is not the group owner or an admin.
+     */
+    @Transactional(readOnly = true)
+    public List<ProgressResponse> getGroupProgress(UUID groupId, User requester) {
+        if (requester != null && requester.getRole() != Role.ADMIN) {
+            Group group = groupRepository.findById(groupId).orElse(null);
+            if (group != null && (group.getTeacher() == null || !group.getTeacher().getId().equals(requester.getId()))) {
+                throw new ForbiddenException("Access denied: You are not the educator of this group.");
+            }
+        }
         List<GroupStudent> activeStudents = groupStudentRepository.findByGroupIdAndIsActiveTrue(groupId);
         List<UUID> activeStudentIds = activeStudents.stream()
             .map(gs -> gs.getStudent().getId())

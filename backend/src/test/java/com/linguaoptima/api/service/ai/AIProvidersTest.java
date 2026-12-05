@@ -382,6 +382,43 @@ class AIProvidersTest {
         assertFalse(mockOpenRouter.isConfigured());
         OpenRouterProvider dummyOpenRouter = new OpenRouterProvider("dummy-openrouter", restTemplate, objectMapper);
         assertFalse(dummyOpenRouter.isConfigured());
+
+        AnthropicProvider validAnthropic = new AnthropicProvider("valid-claude-key", restTemplate, objectMapper);
+        assertTrue(validAnthropic.isConfigured());
+        AnthropicProvider nullAnthropic = new AnthropicProvider(null, restTemplate, objectMapper);
+        assertFalse(nullAnthropic.isConfigured());
+        AnthropicProvider mockAnthropic = new AnthropicProvider("mock-claude-key", restTemplate, objectMapper);
+        assertFalse(mockAnthropic.isConfigured());
+        AnthropicProvider dummyAnthropic = new AnthropicProvider(restTemplate, objectMapper);
+        assertFalse(dummyAnthropic.isConfigured());
+    }
+
+    @Test
+    void testProviderMalformedJsonAndEdgeErrorPayloads() {
+        OpenRouterProvider openRouter = new OpenRouterProvider("valid-key", restTemplate, objectMapper);
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+            .thenReturn(new ResponseEntity<>("{\"error\":{\"message\":\"rate limit\"}}", HttpStatus.OK));
+        assertThrows(RuntimeException.class, () -> openRouter.complete("prompt", "baidu/ernie-5.0:free"));
+
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+            .thenReturn(new ResponseEntity<>("{\"choices\":[]}", HttpStatus.OK));
+        assertThrows(RuntimeException.class, () -> openRouter.complete("prompt"));
+
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+            .thenReturn(new ResponseEntity<>("{\"choices\":[{\"message\":{}}]}", HttpStatus.OK));
+        assertThrows(RuntimeException.class, () -> openRouter.complete("prompt"));
+
+        AnthropicProvider blankAnthropic = new AnthropicProvider("   ", restTemplate, objectMapper);
+        assertThrows(IllegalStateException.class, () -> blankAnthropic.complete("prompt"));
+        AnthropicProvider anthropic = new AnthropicProvider("valid-claude-key", restTemplate, objectMapper);
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+            .thenReturn(new ResponseEntity<>("{\"content\":[]}", HttpStatus.OK));
+        assertThrows(RuntimeException.class, () -> anthropic.complete("prompt"));
+
+        GeminiProvider gemini = new GeminiProvider("valid-gemini-key", restTemplate, objectMapper);
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+            .thenReturn(new ResponseEntity<>("{\"candidates\":[]}", HttpStatus.OK));
+        assertThrows(RuntimeException.class, () -> gemini.complete("prompt"));
     }
 }
 

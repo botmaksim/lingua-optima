@@ -16,6 +16,7 @@ import com.linguaoptima.api.dto.response.LeaderboardEntryResponse;
 import com.linguaoptima.api.exception.ForbiddenException;
 import com.linguaoptima.api.repository.GroupRepository;
 import com.linguaoptima.api.repository.GroupStudentRepository;
+import com.linguaoptima.api.repository.GroupTaskRepository;
 import com.linguaoptima.api.repository.SubmissionRepository;
 import com.linguaoptima.api.repository.TaskAssignmentRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +46,8 @@ class LeaderboardServiceTest {
     private GroupRepository groupRepository;
     @Mock
     private GroupStudentRepository groupStudentRepository;
+    @Mock
+    private GroupTaskRepository groupTaskRepository;
     @Mock
     private SubmissionRepository submissionRepository;
     @Mock
@@ -182,6 +185,39 @@ class LeaderboardServiceTest {
         List<LeaderboardEntryResponse> memberBoard = leaderboardService.getGroupLeaderboard(group.getId(), blankAliasStudent);
         assertEquals(1, memberBoard.size(), "Soft-deleted student's submissions must be excluded from leaderboard rankings");
         assertTrue(memberBoard.get(0).getDisplayAlias().startsWith("Linguist #"));
+    }
+
+    @Test
+    void testGetGroupLeaderboardFiltersNonCohortTasks() {
+        GroupStudent gs = GroupStudent.builder().group(group).student(student1).isActive(true).build();
+        com.linguaoptima.api.domain.Task cohortTask = com.linguaoptima.api.domain.Task.builder().id(UUID.randomUUID()).build();
+        com.linguaoptima.api.domain.Task selfTask = com.linguaoptima.api.domain.Task.builder().id(UUID.randomUUID()).build();
+        com.linguaoptima.api.domain.GroupTask gt = com.linguaoptima.api.domain.GroupTask.builder().group(group).task(cohortTask).build();
+
+        Submission cohortSub = Submission.builder()
+            .student(student1)
+            .assignment(TaskAssignment.builder().task(cohortTask).assignedBy(teacher).build())
+            .aiScore(85.0)
+            .submittedAt(LocalDateTime.now())
+            .build();
+        Submission selfSub = Submission.builder()
+            .student(student1)
+            .assignment(TaskAssignment.builder().task(selfTask).build())
+            .aiScore(20.0)
+            .submittedAt(LocalDateTime.now())
+            .build();
+
+        when(groupRepository.findById(group.getId())).thenReturn(Optional.of(group));
+        when(groupStudentRepository.findByGroupIdAndIsActiveTrue(group.getId())).thenReturn(List.of(gs));
+        when(groupTaskRepository.findByGroupIdWithTask(group.getId())).thenReturn(List.of(gt));
+        when(submissionRepository.findActiveGroupSubmissionsSince(eq(group.getId()), any())).thenReturn(List.of(cohortSub, selfSub));
+        when(submissionRepository.findActiveGroupSubmissions(group.getId())).thenReturn(List.of(cohortSub, selfSub));
+        when(taskAssignmentRepository.findByStudentIdOrderByCreatedAtDesc(student1.getId())).thenReturn(List.of());
+
+        List<LeaderboardEntryResponse> board = leaderboardService.getGroupLeaderboard(group.getId(), teacher);
+        assertEquals(1, board.size());
+        assertEquals(85.0, board.get(0).getWeeklyScore());
+        assertEquals(85.0, board.get(0).getAverageScore());
     }
 }
 

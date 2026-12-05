@@ -262,6 +262,14 @@ public final class PromptTemplates {
         int openCount = params.getOpenQuestionsCount() != null ? params.getOpenQuestionsCount() : 2;
         int openPoints = params.getOpenPoints() != null && params.getOpenPoints() > 0 ? params.getOpenPoints() : 15;
 
+        String effectiveVocabulary = targetVocabulary;
+        if (targetRule != null && !targetRule.isBlank()) {
+            String ruleDirective = "Target Grammar Focus: " + targetRule.trim();
+            effectiveVocabulary = (effectiveVocabulary != null && !effectiveVocabulary.isBlank())
+                ? effectiveVocabulary.trim() + "\n- GRAMMAR RULE TO INTEGRATE IN PASSAGE & QUESTIONS:\n" + targetRule.trim()
+                : ruleDirective;
+        }
+
         return buildReadingGenerationPrompt(
             params.getCefrLevel().name(),
             topic,
@@ -270,7 +278,7 @@ public final class PromptTemplates {
             params.getReadingTitle(),
             params.getReadingLength(),
             params.getReadingParagraphs(),
-            targetVocabulary,
+            effectiveVocabulary,
             mcqCount,
             mcqPoints,
             tfCount,

@@ -102,6 +102,15 @@ public class ActionAuditFilter extends OncePerRequestFilter {
                     userEmail = principalName;
                     userRole = auth.getAuthorities().stream().findFirst().map(a -> a.getAuthority().replace("ROLE_", "")).orElse("USER");
                 }
+            } else {
+                String mdcUserId = MDC.get("userId");
+                String mdcUserEmail = MDC.get("userEmail");
+                String mdcUserRole = MDC.get("userRole");
+                if (mdcUserEmail != null && !mdcUserEmail.isBlank()) {
+                    userId = (mdcUserId != null && !mdcUserId.isBlank()) ? mdcUserId : "anonymous";
+                    userEmail = mdcUserEmail;
+                    userRole = (mdcUserRole != null && !mdcUserRole.isBlank()) ? mdcUserRole : "USER";
+                }
             }
 
             final String action = resolveActionName(method, uri);

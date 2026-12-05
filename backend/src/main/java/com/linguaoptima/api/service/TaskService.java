@@ -413,6 +413,9 @@ public class TaskService {
         }
         Task task = taskRepository.findById(taskId)
             .orElseThrow(() -> new ResourceNotFoundException("Task not found: " + taskId));
+        if (teacher.getRole() != Role.ADMIN && task.getCreatedBy() != null && !task.getCreatedBy().getId().equals(teacher.getId())) {
+            throw new ForbiddenException("Access denied: You can only edit tasks you created.");
+        }
 
         if (request.getCefrLevel() != null) {
             subscriptionService.validateCefrLevelAccess(teacher, request.getCefrLevel());

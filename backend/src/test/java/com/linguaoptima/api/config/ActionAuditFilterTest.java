@@ -124,4 +124,21 @@ class ActionAuditFilterTest {
         // MDC must be cleared in finally
         assertThat(MDC.get("requestId")).isNull();
     }
+
+    @Test
+    @DisplayName("doFilterInternal falls back to MDC user identity when SecurityContext was cleared downstream")
+    void testDoFilterInternal_MdcUserFallback() throws ServletException, IOException {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/users/me");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        org.mockito.Mockito.doAnswer(inv -> {
+            MDC.put("userId", UUID.randomUUID().toString());
+            MDC.put("userEmail", "mdc@lingua.com");
+            MDC.put("userRole", "STUDENT");
+            return null;
+        }).when(filterChain).doFilter(request, response);
+
+        filter.doFilterInternal(request, response, filterChain);
+        assertThat(MDC.get("userEmail")).isNull();
+    }
 }

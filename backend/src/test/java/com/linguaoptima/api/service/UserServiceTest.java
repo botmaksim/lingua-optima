@@ -369,5 +369,18 @@ class UserServiceTest {
             userService.updateStudentName(student.getId(), req, studentCaller)
         );
     }
+
+    @Test
+    void testUpdateUser_RejectsAdminSelfElevation() {
+        when(userRepository.findById(sampleUser.getId())).thenReturn(Optional.of(sampleUser));
+        UpdateUserRequest escalateReq = UpdateUserRequest.builder().role(Role.ADMIN).build();
+
+        assertThrows(ForbiddenException.class, () -> userService.updateUser(sampleUser, escalateReq));
+
+        User adminUser = User.builder().id(UUID.randomUUID()).role(Role.ADMIN).build();
+        when(userRepository.findById(adminUser.getId())).thenReturn(Optional.of(adminUser));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        assertEquals(Role.ADMIN, userService.updateUser(adminUser, escalateReq).getRole());
+    }
 }
 

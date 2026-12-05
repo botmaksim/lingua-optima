@@ -139,15 +139,7 @@ public class AIBrokerService {
      * @return Raw JSON response containing generated questions and metadata.
      */
     public String generateTaskContent(String prompt, User user) {
-        checkUserRateLimit(user);
-
-        AIProvider customProvider = getUserCustomProvider(user).orElse(null);
-        if (customProvider != null) {
-            return executeWithUserKey(customProvider, prompt);
-        }
-        AIProvider primary = resolvePrimaryProvider(false);
-        AIProvider secondary = resolveSecondaryProvider(primary, false);
-        return executeWithFallback(primary, secondary, prompt, user, "TASK_GENERATION");
+        return executeAiCall(prompt, user, false, "TASK_GENERATION");
     }
 
     /**
@@ -157,14 +149,7 @@ public class AIBrokerService {
      * @return AI evaluation JSON string.
      */
     public String scoreEssay(String prompt, User user) {
-        checkUserRateLimit(user);
-        AIProvider customProvider = getUserCustomProvider(user).orElse(null);
-        if (customProvider != null) {
-            return executeWithUserKey(customProvider, prompt);
-        }
-        AIProvider primary = resolvePrimaryProvider(true);
-        AIProvider secondary = resolveSecondaryProvider(primary, true);
-        return executeWithFallback(primary, secondary, prompt, user, "ESSAY_SCORING");
+        return executeAiCall(prompt, user, true, "ESSAY_SCORING");
     }
 
     /**
@@ -174,14 +159,45 @@ public class AIBrokerService {
      * @return AI evaluation JSON string.
      */
     public String checkGrammar(String prompt, User user) {
+        return executeAiCall(prompt, user, false, "GRAMMAR_CHECK");
+    }
+
+    /**
+     * @brief Shared execution pipeline applying rate limits, BYOK routing, and platform fallback.
+     * @param prompt Prompt sent to the LLM.
+     * @param user Authenticated user (nullable).
+     * @param preferGeminiWhenNoOpenRouter Prefer Gemini over Groq when OpenRouter is unconfigured.
+     * @param taskType Logical operation tag for failure queue persistence.
+     * @return Generated AI response string.
+     */
+    private String executeAiCall(String prompt, User user, boolean preferGeminiWhenNoOpenRouter, String taskType) {
         checkUserRateLimit(user);
+
         AIProvider customProvider = getUserCustomProvider(user).orElse(null);
         if (customProvider != null) {
             return executeWithUserKey(customProvider, prompt);
         }
-        AIProvider primary = resolvePrimaryProvider(false);
-        AIProvider secondary = resolveSecondaryProvider(primary, false);
-        return executeWithFallback(primary, secondary, prompt, user, "GRAMMAR_CHECK");
+
+        String preferredPlatformModel = resolvePlatformModelOverride(user);
+        AIProvider primary = resolvePrimaryProvider(preferGeminiWhenNoOpenRouter);
+        AIProvider secondary = resolveSecondaryProvider(primary, preferGeminiWhenNoOpenRouter);
+        return executeWithFallback(primary, secondary, prompt, preferredPlatformModel, user, taskType);
+    }
+
+    /**
+     * @brief Resolves optional model override when routing through platform OpenRouter.
+     * @param user Authenticated user (nullable).
+     * @return Model identifier override or null if default should be used.
+     */
+    private String resolvePlatformModelOverride(User user) {
+        if (user == null || user.getPreferredModel() == null || user.getPreferredModel().isBlank()) {
+            return null;
+        }
+        com.linguaoptima.api.domain.enums.AIProvider preferred = user.getPreferredProvider();
+        if (preferred == null || preferred == com.linguaoptima.api.domain.enums.AIProvider.OPENROUTER) {
+            return user.getPreferredModel().trim();
+        }
+        return null;
     }
 
     /**
@@ -246,39 +262,65 @@ public class AIBrokerService {
     /**
      * @brief Executes inference with automatic fallback between primary and secondary providers.
      * @param primary Preferred primary provider.
-     * @param secondary Fallback secondary provider.
+     * @param secondary Fallback secondary provider (nullable).
      * @param prompt Input prompt.
+     * @param preferredPlatformModel Optional OpenRouter model override (nullable).
      * @param user User initiating the request.
      * @param taskType Task category identifier for queue tracking.
      * @return AI response string.
      * @throws AIServiceException if all providers fail, after enqueuing for background processing.
      */
-    private String executeWithFallback(AIProvider primary, AIProvider secondary, String prompt, User user, String taskType) {
+    private String executeWithFallback(
+        AIProvider primary,
+        AIProvider secondary,
+        String prompt,
+        String preferredPlatformModel,
+        User user,
+        String taskType
+    ) {
+        if (primary == null) {
+            queueFailedTask(prompt, user, taskType);
+            throw new AIServiceException("AI service temporarily unavailable. Your request has been queued.");
+        }
         try {
             log.info("Attempting primary AI provider: {}", primary.getProviderName());
-            return primary.complete(prompt);
+            return invokePlatformProvider(primary, prompt, preferredPlatformModel);
         } catch (Exception e1) {
+            String secondaryName = secondary != null ? secondary.getProviderName() : "NONE";
             log.warn("Primary provider {} failed: {}. Falling back to secondary: {}",
-                primary.getProviderName(), e1.getMessage(), secondary.getProviderName());
-            try {
-                return secondary.complete(prompt);
-            } catch (Exception e2) {
-                log.warn("Secondary provider {} failed: {}. Retrying primary...", secondary.getProviderName(), e2.getMessage());
+                primary.getProviderName(), e1.getMessage(), secondaryName);
+            if (secondary != null && secondary != primary) {
                 try {
-                    return primary.complete(prompt);
-                } catch (Exception e3) {
-                    log.error("All AI providers failed. Queueing request.");
-                    if (user != null && user.getId() != null) {
-                        pendingAiTaskRepository.save(PendingAiTask.builder()
-                            .userId(user.getId())
-                            .taskType(taskType)
-                            .prompt(prompt)
-                            .status("QUEUED")
-                            .build());
-                    }
-                    throw new AIServiceException("AI service temporarily unavailable. Your request has been queued.");
+                    return invokePlatformProvider(secondary, prompt, preferredPlatformModel);
+                } catch (Exception e2) {
+                    log.warn("Secondary provider {} failed: {}. Retrying primary...", secondaryName, e2.getMessage());
                 }
             }
+            try {
+                return invokePlatformProvider(primary, prompt, preferredPlatformModel);
+            } catch (Exception e3) {
+                log.error("All AI providers failed. Queueing request.");
+                queueFailedTask(prompt, user, taskType);
+                throw new AIServiceException("AI service temporarily unavailable. Your request has been queued.");
+            }
+        }
+    }
+
+    private String invokePlatformProvider(AIProvider provider, String prompt, String preferredPlatformModel) throws Exception {
+        if (preferredPlatformModel != null && provider instanceof OpenRouterProvider openRouter) {
+            return openRouter.complete(prompt, preferredPlatformModel);
+        }
+        return provider.complete(prompt);
+    }
+
+    private void queueFailedTask(String prompt, User user, String taskType) {
+        if (user != null && user.getId() != null) {
+            pendingAiTaskRepository.save(PendingAiTask.builder()
+                .userId(user.getId())
+                .taskType(taskType)
+                .prompt(prompt)
+                .status("QUEUED")
+                .build());
         }
     }
 
@@ -296,10 +338,19 @@ public class AIBrokerService {
             return Optional.empty();
         }
 
-        ApiKey key = keys.stream()
-            .filter(k -> k.getProvider() == user.getPreferredProvider())
-            .findFirst()
-            .orElse(keys.get(0));
+        com.linguaoptima.api.domain.enums.AIProvider preferred = user.getPreferredProvider();
+        ApiKey key;
+        if (preferred != null) {
+            key = keys.stream()
+                .filter(k -> k.getProvider() == preferred)
+                .findFirst()
+                .orElse(null);
+            if (key == null) {
+                return Optional.empty();
+            }
+        } else {
+            key = keys.get(0);
+        }
         String decryptedKey = encryptionService.decrypt(key.getEncryptedKey());
         String modelName = Optional.ofNullable(user.getPreferredModel()).orElse(key.getModelName());
 

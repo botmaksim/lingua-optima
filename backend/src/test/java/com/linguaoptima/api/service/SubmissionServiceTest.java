@@ -5,6 +5,8 @@
 package com.linguaoptima.api.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.linguaoptima.api.domain.Group;
+import com.linguaoptima.api.domain.GroupStudent;
 import com.linguaoptima.api.domain.SessionState;
 import com.linguaoptima.api.domain.Submission;
 import com.linguaoptima.api.domain.Task;
@@ -24,6 +26,7 @@ import com.linguaoptima.api.dto.response.SubmissionResultResponse;
 import com.linguaoptima.api.exception.ForbiddenException;
 import com.linguaoptima.api.exception.OcrException;
 import com.linguaoptima.api.exception.ResourceNotFoundException;
+import com.linguaoptima.api.repository.GroupStudentRepository;
 import com.linguaoptima.api.repository.SessionStateRepository;
 import com.linguaoptima.api.repository.SubmissionRepository;
 import com.linguaoptima.api.repository.TaskAssignmentRepository;
@@ -80,6 +83,8 @@ class SubmissionServiceTest {
     private NotificationService notificationService;
     @Mock
     private TeacherStudentAliasRepository teacherStudentAliasRepository;
+    @Mock
+    private GroupStudentRepository groupStudentRepository;
 
     @Spy
     private ObjectMapper objectMapper = new ObjectMapper();
@@ -117,7 +122,16 @@ class SubmissionServiceTest {
             .id(UUID.randomUUID())
             .task(task)
             .student(student)
+            .assignedBy(teacher)
             .build();
+
+        Group teacherGroup = Group.builder()
+            .id(UUID.randomUUID())
+            .name("Cohort A")
+            .teacher(teacher)
+            .build();
+        when(groupStudentRepository.findByStudentIdAndIsActiveTrue(student.getId()))
+            .thenReturn(List.of(GroupStudent.builder().group(teacherGroup).student(student).isActive(true).build()));
     }
 
     /**
@@ -574,12 +588,12 @@ class SubmissionServiceTest {
     void testGetSubmissions() {
         Submission sub = Submission.builder().id(UUID.randomUUID()).student(student).build();
         when(submissionRepository.findByStudentIdOrderBySubmittedAtDesc(student.getId())).thenReturn(List.of(sub));
-        when(submissionRepository.findAll()).thenReturn(List.of(sub));
+        when(submissionRepository.findByStudentIdOrderBySubmittedAtDesc(teacher.getId())).thenReturn(List.of());
         when(submissionRepository.findActiveGroupSubmissions(any())).thenReturn(List.of(sub));
         when(submissionRepository.findById(sub.getId())).thenReturn(Optional.of(sub));
 
         assertEquals(1, submissionService.getMySubmissions(student).size());
-        assertEquals(1, submissionService.getMySubmissions(teacher).size());
+        assertEquals(0, submissionService.getMySubmissions(teacher).size());
         assertEquals(1, submissionService.getGroupSubmissions(UUID.randomUUID(), teacher).size());
         assertThrows(ForbiddenException.class, () -> submissionService.getGroupSubmissions(UUID.randomUUID(), student));
         assertEquals(sub.getId(), submissionService.getSubmissionById(sub.getId(), student).getId());
@@ -587,6 +601,12 @@ class SubmissionServiceTest {
 
         User stranger = User.builder().id(UUID.randomUUID()).role(Role.STUDENT).build();
         assertThrows(ForbiddenException.class, () -> submissionService.getSubmissionById(sub.getId(), stranger));
+
+        User unrelatedTeacher = User.builder().id(UUID.randomUUID()).role(Role.TEACHER).build();
+        assertThrows(ForbiddenException.class, () -> submissionService.getSubmissionById(sub.getId(), unrelatedTeacher));
+        assertThrows(ForbiddenException.class, () -> submissionService.overrideScore(
+            sub.getId(), OverrideRequest.builder().overrideScore(90.0).build(), unrelatedTeacher
+        ));
     }
 
     /**
@@ -637,7 +657,7 @@ class SubmissionServiceTest {
 
         Submission sub = Submission.builder().id(UUID.randomUUID()).student(student).aiScore(50.0).build();
         when(submissionRepository.findById(sub.getId())).thenReturn(Optional.of(sub));
-        when(submissionRepository.findAll()).thenReturn(List.of(sub));
+        when(submissionRepository.findByStudentIdOrderBySubmittedAtDesc(admin.getId())).thenReturn(List.of(sub));
         when(submissionRepository.findActiveGroupSubmissions(any())).thenReturn(List.of(sub));
 
         OverrideRequest overrideReq = OverrideRequest.builder().overrideScore(95.0).teacherComment("Admin review").build();
@@ -1462,7 +1482,7 @@ class SubmissionServiceTest {
             .build();
         SubmissionResultResponse textRes = submissionService.submitText(textReq, student);
         assertNotNull(textRes);
-        assertEquals("AI_OPENROUTER", textRes.getProviderUsed());
+        assertEquals("AI_GEMINI", textRes.getProviderUsed());
 
         // 2. Oversized image files > 25MB
         org.springframework.mock.web.MockMultipartFile hugeFile = new org.springframework.mock.web.MockMultipartFile(
@@ -1924,6 +1944,66 @@ class SubmissionServiceTest {
         assertEquals(85.0, res.getEffectiveScore());
         assertEquals("Well done", sub.getTeacherComment());
         assertTrue(sub.getAiFeedback().contains("Updated comprehensive review"));
+    }
+
+    @Test
+    void testEnrichPreservesLateZeroScoreAndCatScoreAndNullOverride() {
+        Task mcqTask = Task.builder()
+            .id(UUID.randomUUID())
+            .type(TaskType.MCQ)
+            .grammarTopic("Conditionals")
+            .createdBy(teacher)
+            .questions(List.of(TaskQuestion.builder().questionOrder(1).questionText("If I ___ rich").correctAnswer("were").points(10).build()))
+            .build();
+        TaskAssignment ownedAssign = TaskAssignment.builder()
+            .id(UUID.randomUUID())
+            .task(mcqTask)
+            .student(student)
+            .assignedBy(teacher)
+            .dueDate(LocalDateTime.now().minusDays(1))
+            .build();
+        Submission lateSub = Submission.builder()
+            .id(UUID.randomUUID())
+            .assignment(ownedAssign)
+            .student(student)
+            .studentText("Q1: were")
+            .aiScore(0.0)
+            .isLate(true)
+            .build();
+        SubmissionResultResponse lateRes = SubmissionResultResponse.fromEntity(lateSub);
+        submissionService.enrichSubmissionResult(lateRes, lateSub, Map.of());
+        assertEquals(0.0, lateRes.getScore());
+        assertEquals(0.0, lateRes.getEffectiveScore());
+
+        Submission catSub = Submission.builder()
+            .id(UUID.randomUUID())
+            .assignment(TaskAssignment.builder().id(UUID.randomUUID()).task(mcqTask).student(student).build())
+            .student(student)
+            .studentText("CAT")
+            .aiScore(78.5)
+            .providerUsed("CAT_ALGORITHM")
+            .build();
+        when(sessionStateRepository.findByAssignmentId(catSub.getAssignment().getId())).thenReturn(Optional.of(
+            SessionState.builder().answersJson("[{\"questionText\":\"Q1\",\"givenAnswer\":\"wrong\",\"correctAnswer\":\"were\",\"isCorrect\":false,\"difficulty\":2}]").build()
+        ));
+        SubmissionResultResponse catRes = SubmissionResultResponse.fromEntity(catSub);
+        submissionService.enrichSubmissionResult(catRes, catSub, null);
+        assertEquals(78.5, catRes.getScore());
+        assertEquals(78.5, catRes.getEffectiveScore());
+
+        Submission taskCreatedSub = Submission.builder()
+            .id(UUID.randomUUID())
+            .assignment(TaskAssignment.builder().id(UUID.randomUUID()).task(mcqTask).student(student).build())
+            .student(student)
+            .aiScore(null)
+            .build();
+        when(submissionRepository.findById(taskCreatedSub.getId())).thenReturn(Optional.of(taskCreatedSub));
+        when(submissionRepository.save(any(Submission.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(groupStudentRepository.findByStudentIdAndIsActiveTrue(student.getId())).thenReturn(List.of());
+        SubmissionResultResponse nullOverrideRes = submissionService.overrideScore(
+            taskCreatedSub.getId(), OverrideRequest.builder().overrideScore(null).teacherComment("Note").build(), teacher
+        );
+        assertNull(nullOverrideRes.getOverrideScore());
     }
 }
 

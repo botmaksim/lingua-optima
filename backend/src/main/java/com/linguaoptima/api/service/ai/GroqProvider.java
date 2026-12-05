@@ -4,34 +4,22 @@
  */
 package com.linguaoptima.api.service.ai;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.*;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
-
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 
 /**
  * @brief Ultra-low-latency Groq LPU inference provider using Qwen 3.8 27B, GPT-OSS 120B, and Llama 4 models.
  */
-@Slf4j
 @Component
-public class GroqProvider implements AIProvider {
+public class GroqProvider extends AbstractOpenAICompatibleProvider {
 
     /** @brief Default Groq model identifier. */
     public static final String DEFAULT_MODEL = "qwen/qwen3.8-27b";
 
-    private final String apiKey;
-    private final String baseUrl;
-    private final String modelName;
-    private final RestTemplate restTemplate;
-    private final ObjectMapper objectMapper;
+    private static final String DEFAULT_BASE_URL = "https://api.groq.com/openai/v1";
 
     /**
      * @brief Constructs a GroqProvider with injected API key, base URL, and HTTP client components.
@@ -65,11 +53,7 @@ public class GroqProvider implements AIProvider {
         RestTemplate restTemplate,
         ObjectMapper objectMapper
     ) {
-        this.apiKey = apiKey;
-        this.baseUrl = baseUrl;
-        this.modelName = Objects.requireNonNullElse(modelName, DEFAULT_MODEL);
-        this.restTemplate = restTemplate;
-        this.objectMapper = objectMapper;
+        super(apiKey, baseUrl, modelName, DEFAULT_MODEL, restTemplate, objectMapper);
     }
 
     /**
@@ -79,7 +63,7 @@ public class GroqProvider implements AIProvider {
      * @param objectMapper Jackson JSON mapper.
      */
     public GroqProvider(String apiKey, RestTemplate restTemplate, ObjectMapper objectMapper) {
-        this(apiKey, "https://api.groq.com/openai/v1", restTemplate, objectMapper);
+        this(apiKey, DEFAULT_BASE_URL, restTemplate, objectMapper);
     }
 
     /**
@@ -92,49 +76,20 @@ public class GroqProvider implements AIProvider {
     }
 
     /**
-     * @brief Checks if Groq API key is present and not a dummy/mock placeholder.
-     * @return true if valid key is set.
+     * @brief Returns Groq system instruction string.
+     * @return System instruction string.
      */
     @Override
-    public boolean isConfigured() {
-        return apiKey != null && !apiKey.isBlank() && !apiKey.contains("mock") && !apiKey.contains("dummy");
+    protected String getSystemMessage() {
+        return "You are an AI language learning assistant. Always return valid JSON as requested.";
     }
 
     /**
-     * @brief Sends chat completion request to Groq API using the configured model.
-     * @param prompt User prompt text.
-     * @return Model completion text content.
-     * @throws Exception if HTTP exchange fails or non-2xx status code is received.
+     * @brief Returns sampling temperature configured for Groq requests.
+     * @return Temperature value 0.7.
      */
     @Override
-    public String complete(String prompt) throws Exception {
-        if (apiKey == null || apiKey.isBlank()) {
-            throw new IllegalStateException("Groq API key is not configured");
-        }
-
-        String url = baseUrl.replaceAll("/+$", "") + "/chat/completions";
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.setBearerAuth(apiKey);
-
-        Map<String, Object> body = Map.of(
-            "model", modelName,
-            "messages", List.of(
-                Map.of("role", "system", "content", "You are an AI language learning assistant. Always return valid JSON as requested."),
-                Map.of("role", "user", "content", prompt)
-            ),
-            "temperature", 0.7
-        );
-
-        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
-        ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.POST, entity, String.class);
-
-        if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
-            JsonNode root = objectMapper.readTree(response.getBody());
-            return root.path("choices").get(0).path("message").path("content").asText();
-        }
-
-        throw new RuntimeException("Groq API returned error status: " + response.getStatusCode());
+    protected Double getTemperature() {
+        return 0.7;
     }
 }

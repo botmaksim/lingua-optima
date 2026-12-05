@@ -28,6 +28,7 @@ import com.linguaoptima.api.dto.response.SubmissionResultResponse;
 import com.linguaoptima.api.exception.ForbiddenException;
 import com.linguaoptima.api.exception.OcrException;
 import com.linguaoptima.api.exception.ResourceNotFoundException;
+import com.linguaoptima.api.repository.GroupStudentRepository;
 import com.linguaoptima.api.repository.SessionStateRepository;
 import com.linguaoptima.api.repository.SubmissionRepository;
 import com.linguaoptima.api.repository.TaskAssignmentRepository;
@@ -35,6 +36,7 @@ import com.linguaoptima.api.repository.TaskRepository;
 import com.linguaoptima.api.repository.TeacherStudentAliasRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -68,7 +70,33 @@ public class SubmissionService {
     private final GamificationService gamificationService;
     private final NotificationService notificationService;
     private final TeacherStudentAliasRepository teacherStudentAliasRepository;
+    private final GroupStudentRepository groupStudentRepository;
     private final ObjectMapper objectMapper;
+
+    private boolean isTeacherAuthorizedForSubmission(Submission submission, User teacher) {
+        if (teacher.getRole() == Role.ADMIN) {
+            return true;
+        }
+        if (teacher.getRole() != Role.TEACHER) {
+            return false;
+        }
+        if (submission.getAssignment() != null) {
+            User assignedBy = submission.getAssignment().getAssignedBy();
+            if (assignedBy != null && assignedBy.getId().equals(teacher.getId())) {
+                return true;
+            }
+            Task task = submission.getAssignment().getTask();
+            if (task != null && task.getCreatedBy() != null && task.getCreatedBy().getId().equals(teacher.getId())) {
+                return true;
+            }
+        }
+        if (submission.getStudent() != null) {
+            return groupStudentRepository.findByStudentIdAndIsActiveTrue(submission.getStudent().getId()).stream()
+                .anyMatch(gs -> gs.getGroup() != null && gs.getGroup().getTeacher() != null
+                    && gs.getGroup().getTeacher().getId().equals(teacher.getId()));
+        }
+        return false;
+    }
 
     /**
      * @brief Evaluates and saves a written text or essay submission using AI.
@@ -408,6 +436,9 @@ public class SubmissionService {
 
         Submission submission = submissionRepository.findById(submissionId)
             .orElseThrow(() -> new ResourceNotFoundException("Submission not found: " + submissionId));
+        if (!isTeacherAuthorizedForSubmission(submission, teacher)) {
+            throw new ForbiddenException("Access denied: You are not the educator for this student or assignment.");
+        }
 
         Task currentTask = (submission.getAssignment() != null) ? submission.getAssignment().getTask() : null;
         int taskAttempts = (currentTask != null && currentTask.getQuestions() != null && !currentTask.getQuestions().isEmpty())
@@ -471,7 +502,7 @@ public class SubmissionService {
         }
 
         notificationService.send(submission.getStudent(),
-            "👨‍🏫 Your grade was reviewed by " + teacher.getFullName() + ". New score: " + request.getOverrideScore(),
+            "👨‍🏫 Your grade was reviewed by " + teacher.getFullName() + ". New score: " + (clampedOverride != null ? clampedOverride : saved.getEffectiveScore()),
             NotificationType.GRADE);
 
         SubmissionResultResponse response = SubmissionResultResponse.fromEntity(saved);
@@ -501,11 +532,6 @@ public class SubmissionService {
      */
     @Transactional(readOnly = true)
     public List<SubmissionResultResponse> getMySubmissions(User student) {
-        if (student.getRole() == Role.TEACHER || student.getRole() == Role.ADMIN) {
-            return submissionRepository.findAll().stream()
-                .map(SubmissionResultResponse::fromEntity)
-                .collect(Collectors.toList());
-        }
         return submissionRepository.findByStudentIdOrderBySubmittedAtDesc(student.getId()).stream()
             .map(SubmissionResultResponse::fromEntity)
             .collect(Collectors.toList());
@@ -584,7 +610,7 @@ public class SubmissionService {
             .orElseThrow(() -> new ResourceNotFoundException("Submission not found: " + submissionId));
 
         boolean isStudent = submission.getStudent().getId().equals(user.getId());
-        boolean isTeacher = user.getRole() == Role.TEACHER || user.getRole() == Role.ADMIN;
+        boolean isTeacher = isTeacherAuthorizedForSubmission(submission, user);
 
         if (!isStudent && !isTeacher) {
             throw new ForbiddenException("Access denied to this submission.");
@@ -656,8 +682,13 @@ public class SubmissionService {
 
             boolean isSpeaking = (task != null && task.getType() == TaskType.SPEAKING)
                     || (submission.getStudentText() != null && submission.getStudentText().startsWith("[SPEAKING_PRACTICE]"));
+            boolean isCatSession = "CAT_ALGORITHM".equals(submission.getProviderUsed());
+            boolean isLate = Boolean.TRUE.equals(response.getIsLate()) || Boolean.TRUE.equals(submission.getIsLate());
 
-            if (isSpeaking && submission.getAiScore() != null) {
+            if (isLate && submission.getOverrideScore() == null && submission.getAiScore() != null) {
+                response.setScore(submission.getAiScore());
+                response.setEffectiveScore(submission.getAiScore());
+            } else if ((isSpeaking || isCatSession) && submission.getAiScore() != null) {
                 response.setScore(submission.getAiScore());
                 response.setEffectiveScore(submission.getOverrideScore() != null ? submission.getOverrideScore() : submission.getAiScore());
             } else if (submission.getOverrideScore() == null) {
@@ -1004,7 +1035,20 @@ public class SubmissionService {
      * @return True if the response is considered a valid match.
      */
     private boolean isAnswerMatching(String studentAns, String correctAns) {
+        return matchesNormalizedAnswer(studentAns, correctAns);
+    }
+
+    /**
+     * @brief Evaluates whether a student response matches an expected answer key, supporting
+     * slash/comma/'or' alternatives, case-insensitivity, homoglyph transliteration, and punctuation stripping.
+     * @param studentAns Submitted student answer string.
+     * @param correctAns Expected reference answer string.
+     * @return True if matched.
+     */
+    public static boolean matchesNormalizedAnswer(String studentAns, String correctAns) {
         if (studentAns == null || correctAns == null) return false;
+        if (studentAns.isBlank() || correctAns.isBlank()) return false;
+        if (studentAns.trim().equalsIgnoreCase(correctAns.trim())) return true;
         String s = normalizeText(studentAns);
         String c = normalizeText(correctAns);
         if (s.isEmpty() || c.isEmpty()) return false;
@@ -1033,7 +1077,7 @@ public class SubmissionService {
      * @param text Raw response string.
      * @return Lowercase normalized token string.
      */
-    private String normalizeText(String text) {
+    private static String normalizeText(String text) {
         if (text == null) return "";
         // 1. Replace non-breaking spaces and unicode spaces with ASCII space
         String cleaned = text.replace('\u00A0', ' ')

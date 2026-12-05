@@ -59,7 +59,10 @@ public class NotificationService {
         emitters.computeIfAbsent(userId, k -> new CopyOnWriteArrayList<>()).add(emitter);
 
         emitter.onCompletion(() -> removeEmitter(userId, emitter));
-        emitter.onTimeout(() -> removeEmitter(userId, emitter));
+        emitter.onTimeout(() -> {
+            removeEmitter(userId, emitter);
+            emitter.complete();
+        });
         emitter.onError(e -> removeEmitter(userId, emitter));
 
         try {

@@ -29,7 +29,7 @@ public class PricingProperties {
     private TierConfig premium = new TierConfig(1_000_000L, 500, 100, 9.99, 3, 5, 5);
 
     /** @brief Configuration settings for EDUCATOR tier accounts. */
-    private TierConfig educator = new TierConfig(10_000_000L, 10_000, 2_000, 49.99, 50, 50, 50);
+    private TierConfig educator = new TierConfig(10_000_000L, 10_000, 2_000, 29.99, 50, 50, 50);
 
     /**
      * @brief Detailed quota and pricing limits per subscription tier.

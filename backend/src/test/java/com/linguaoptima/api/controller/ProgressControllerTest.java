@@ -6,6 +6,7 @@ package com.linguaoptima.api.controller;
 
 import com.linguaoptima.api.domain.User;
 import com.linguaoptima.api.dto.response.ProgressResponse;
+import com.linguaoptima.api.dto.response.UserResponse;
 import com.linguaoptima.api.service.ProgressService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -64,11 +65,11 @@ class ProgressControllerTest {
         UUID studentId = UUID.randomUUID();
         UUID groupId = UUID.randomUUID();
 
-        when(progressService.getProgressForStudent(studentId)).thenReturn(List.of(progressResponse));
-        when(progressService.getGroupProgress(groupId)).thenReturn(List.of(progressResponse));
+        when(progressService.getProgressForStudent(studentId, student)).thenReturn(List.of(progressResponse));
+        when(progressService.getGroupProgress(groupId, student)).thenReturn(List.of(progressResponse));
 
-        assertEquals(HttpStatus.OK, progressController.getStudentProgress(studentId).getStatusCode());
-        assertEquals(HttpStatus.OK, progressController.getGroupProgress(groupId).getStatusCode());
+        assertEquals(HttpStatus.OK, progressController.getStudentProgress(studentId, student).getStatusCode());
+        assertEquals(HttpStatus.OK, progressController.getGroupProgress(groupId, student).getStatusCode());
     }
 
     /**
@@ -77,9 +78,9 @@ class ProgressControllerTest {
     @Test
     void testConfirmLevelUp() {
         when(progressService.confirmLevelUp(student)).thenReturn(student);
-        ResponseEntity<User> res = progressController.confirmLevelUp(student);
+        ResponseEntity<UserResponse> res = progressController.confirmLevelUp(student);
         assertEquals(HttpStatus.OK, res.getStatusCode());
-        assertEquals(student, res.getBody());
+        assertEquals(student.getId(), res.getBody().getId());
         verify(progressService).confirmLevelUp(student);
     }
 }

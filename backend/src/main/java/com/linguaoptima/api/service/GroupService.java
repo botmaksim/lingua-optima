@@ -125,7 +125,7 @@ public class GroupService {
         if (teacher.getRole() == Role.STUDENT) {
             return groupStudentRepository.findByStudentIdAndIsActiveTrue(teacher.getId()).stream()
                 .map(GroupStudent::getGroup)
-                .map(this::mapToGroupResponse)
+                .map(group -> mapToGroupResponse(group, true))
                 .collect(Collectors.toList());
         }
         List<Group> groups = groupRepository.findByTeacher(teacher);
@@ -386,38 +386,47 @@ public class GroupService {
      * @return Formatted GroupResponse DTO.
      */
     private GroupResponse mapToGroupResponse(Group group) {
+        return mapToGroupResponse(group, false);
+    }
+
+    private GroupResponse mapToGroupResponse(Group group, boolean hideMemberDetails) {
         List<GroupStudent> activeMembers = groupStudentRepository.findByGroupIdAndIsActiveTrue(group.getId());
-        List<GroupStudent> pendingMembers = groupStudentRepository.findByGroupIdAndStatus(group.getId(), EnrollmentStatus.PENDING);
+        List<UserResponse> studentResponses = Collections.emptyList();
+        List<UserResponse> pendingResponses = Collections.emptyList();
 
-        Map<UUID, String> aliasMap = (group.getTeacher() != null && teacherStudentAliasRepository != null)
-            ? teacherStudentAliasRepository.findByTeacherId(group.getTeacher().getId())
-                .stream()
-                .collect(Collectors.toMap(
-                    a -> a.getStudent().getId(),
-                    TeacherStudentAlias::getCustomName,
-                    (existing, replacement) -> replacement
-                ))
-            : Collections.emptyMap();
+        if (!hideMemberDetails) {
+            List<GroupStudent> pendingMembers = groupStudentRepository.findByGroupIdAndStatus(group.getId(), EnrollmentStatus.PENDING);
 
-        List<UserResponse> studentResponses = activeMembers.stream()
-            .map(gs -> {
-                UserResponse ur = UserResponse.fromEntity(gs.getStudent());
-                if (ur != null && aliasMap.containsKey(gs.getStudent().getId())) {
-                    ur.setFullName(aliasMap.get(gs.getStudent().getId()));
-                }
-                return ur;
-            })
-            .collect(Collectors.toList());
+            Map<UUID, String> aliasMap = (group.getTeacher() != null && teacherStudentAliasRepository != null)
+                ? teacherStudentAliasRepository.findByTeacherId(group.getTeacher().getId())
+                    .stream()
+                    .collect(Collectors.toMap(
+                        a -> a.getStudent().getId(),
+                        TeacherStudentAlias::getCustomName,
+                        (existing, replacement) -> replacement
+                    ))
+                : Collections.emptyMap();
 
-        List<UserResponse> pendingResponses = pendingMembers.stream()
-            .map(gs -> {
-                UserResponse ur = UserResponse.fromEntity(gs.getStudent());
-                if (ur != null && aliasMap.containsKey(gs.getStudent().getId())) {
-                    ur.setFullName(aliasMap.get(gs.getStudent().getId()));
-                }
-                return ur;
-            })
-            .collect(Collectors.toList());
+            studentResponses = activeMembers.stream()
+                .map(gs -> {
+                    UserResponse ur = UserResponse.fromEntity(gs.getStudent());
+                    if (ur != null && aliasMap.containsKey(gs.getStudent().getId())) {
+                        ur.setFullName(aliasMap.get(gs.getStudent().getId()));
+                    }
+                    return ur;
+                })
+                .collect(Collectors.toList());
+
+            pendingResponses = pendingMembers.stream()
+                .map(gs -> {
+                    UserResponse ur = UserResponse.fromEntity(gs.getStudent());
+                    if (ur != null && aliasMap.containsKey(gs.getStudent().getId())) {
+                        ur.setFullName(aliasMap.get(gs.getStudent().getId()));
+                    }
+                    return ur;
+                })
+                .collect(Collectors.toList());
+        }
 
         List<Submission> submissions = submissionRepository.findActiveGroupSubmissions(group.getId());
         List<GroupTask> groupTasks = groupTaskRepository != null ? groupTaskRepository.findByGroupIdWithTask(group.getId()) : Collections.emptyList();
@@ -427,8 +436,12 @@ public class GroupService {
                 .filter(s -> s.getAssignment() != null && s.getAssignment().getTask() != null && groupTaskIds.contains(s.getAssignment().getTask().getId()))
                 .toList();
         }
-        Double avgScore = submissions.isEmpty() ? null :
-            submissions.stream().mapToDouble(Submission::getEffectiveScore).average().orElse(0.0);
+        java.util.OptionalDouble avgOpt = submissions.stream()
+            .map(Submission::getEffectiveScore)
+            .filter(java.util.Objects::nonNull)
+            .mapToDouble(Double::doubleValue)
+            .average();
+        Double avgScore = avgOpt.isPresent() ? avgOpt.getAsDouble() : null;
 
         return GroupResponse.builder()
             .id(group.getId())

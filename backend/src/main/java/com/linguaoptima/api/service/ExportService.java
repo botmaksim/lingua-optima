@@ -21,6 +21,7 @@ import com.linguaoptima.api.exception.ForbiddenException;
 import com.linguaoptima.api.exception.ResourceNotFoundException;
 import com.linguaoptima.api.repository.GroupRepository;
 import com.linguaoptima.api.repository.GroupStudentRepository;
+import com.linguaoptima.api.repository.GroupTaskRepository;
 import com.linguaoptima.api.repository.ProgressRecordRepository;
 import com.linguaoptima.api.repository.SubmissionRepository;
 import com.linguaoptima.api.repository.TaskAssignmentRepository;
@@ -28,6 +29,7 @@ import com.linguaoptima.api.repository.TeacherStudentAliasRepository;
 import com.linguaoptima.api.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +37,7 @@ import java.awt.Color;
 import java.io.ByteArrayOutputStream;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -50,6 +53,7 @@ public class ExportService {
 
     private final GroupRepository groupRepository;
     private final GroupStudentRepository groupStudentRepository;
+    private final GroupTaskRepository groupTaskRepository;
     private final SubmissionRepository submissionRepository;
     private final TaskAssignmentRepository taskAssignmentRepository;
     private final ProgressRecordRepository progressRecordRepository;
@@ -122,6 +126,17 @@ public class ExportService {
         List<UUID> studentIds = activeStudents.stream().map(gs -> gs.getStudent().getId()).toList();
 
         List<Submission> allGroupSubs = submissionRepository.findActiveGroupSubmissions(groupId);
+        List<GroupTask> groupTasks = groupTaskRepository.findByGroupIdWithTask(groupId);
+        Set<UUID> groupTaskIds = groupTasks.stream()
+            .filter(gt -> gt.getTask() != null)
+            .map(gt -> gt.getTask().getId())
+            .collect(Collectors.toSet());
+        if (!groupTaskIds.isEmpty()) {
+            allGroupSubs = allGroupSubs.stream()
+                .filter(s -> s.getAssignment() != null && s.getAssignment().getTask() != null
+                    && groupTaskIds.contains(s.getAssignment().getTask().getId()))
+                .toList();
+        }
 
         // Filter submissions by date range if specified
         if (from != null) {
@@ -194,7 +209,12 @@ public class ExportService {
             List<Submission> sSubs = allGroupSubs.stream()
                 .filter(sub -> sub.getStudent().getId().equals(s.getId()))
                 .toList();
-            Double avgScore = sSubs.isEmpty() ? null : sSubs.stream().mapToDouble(Submission::getEffectiveScore).average().orElse(0.0);
+            OptionalDouble sAvgOpt = sSubs.stream()
+                .map(Submission::getEffectiveScore)
+                .filter(Objects::nonNull)
+                .mapToDouble(Double::doubleValue)
+                .average();
+            Double avgScore = sAvgOpt.isPresent() ? sAvgOpt.getAsDouble() : null;
 
             summaries.add(GroupReportResponse.StudentSummaryDto.builder()
                 .studentId(s.getId())
@@ -205,7 +225,7 @@ public class ExportService {
                 .totalTasks(totalTasks)
                 .averageScore(avgScore != null ? Math.round(avgScore * 10.0) / 10.0 : null)
                 .submissionCount(sSubs.size())
-                .joinedDate(gs.getJoinedAt().toLocalDate())
+                .joinedDate(gs.getJoinedAt() != null ? gs.getJoinedAt().toLocalDate() : LocalDate.now())
                 .build());
         }
 
@@ -253,8 +273,11 @@ public class ExportService {
                     Submission latestSub = aSubs.isEmpty() ? null : aSubs.get(0);
 
                     if (latestSub != null) {
-                        double effScore = latestSub.getEffectiveScore();
-                        double pct = maxPts > 0 ? (effScore / maxPts) * 100.0 : effScore;
+                        Double effScoreObj = latestSub.getEffectiveScore();
+                        double pct = effScoreObj != null ? effScoreObj : 0.0;
+                        double earnedPoints = maxPts > 0
+                            ? Math.round(((pct / 100.0) * maxPts) * 10.0) / 10.0
+                            : pct;
                         String status = latestSub.getOverrideScore() != null ? "GRADED" : assignment.getStatus().name();
 
                         results.add(GroupReportResponse.StudentHomeworkResultDto.builder()
@@ -262,7 +285,7 @@ public class ExportService {
                             .studentName(studentDisplayName)
                             .email(s.getEmail())
                             .status(status)
-                            .score(effScore)
+                            .score(earnedPoints)
                             .totalPoints(maxPts)
                             .percentage(Math.round(pct * 10.0) / 10.0)
                             .attemptsUsed(assignment.getAttemptsUsed())
@@ -318,7 +341,12 @@ public class ExportService {
                 .build());
         }
 
-        Double groupAvg = allGroupSubs.isEmpty() ? 0.0 : allGroupSubs.stream().mapToDouble(Submission::getEffectiveScore).average().orElse(0.0);
+        Double groupAvg = allGroupSubs.stream()
+            .map(Submission::getEffectiveScore)
+            .filter(Objects::nonNull)
+            .mapToDouble(Double::doubleValue)
+            .average()
+            .orElse(0.0);
 
         String periodLabel = "All Time";
         DateTimeFormatter dtf = DateTimeFormatter.ofPattern("yyyy-MM-dd");

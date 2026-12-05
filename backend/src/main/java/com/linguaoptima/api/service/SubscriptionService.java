@@ -4,6 +4,7 @@
  */
 package com.linguaoptima.api.service;
 
+import com.linguaoptima.api.config.PricingProperties;
 import com.linguaoptima.api.domain.Subscription;
 import com.linguaoptima.api.domain.User;
 import com.linguaoptima.api.domain.enums.CefrLevel;
@@ -15,6 +16,7 @@ import com.linguaoptima.api.exception.ForbiddenException;
 import com.linguaoptima.api.repository.SubscriptionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +36,7 @@ public class SubscriptionService {
     private final SubscriptionRepository subscriptionRepository;
     private final PaymentService paymentService;
     private final UsageService usageService;
+    private final PricingProperties pricingProperties;
 
     /**
      * @brief Retrieves active user subscription or initializes a FREE tier subscription if none exists.
@@ -55,7 +58,7 @@ public class SubscriptionService {
      * @param user Authenticated user querying their subscription.
      * @return SubscriptionResponse DTO containing tier, expiration date, and quota remaining.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public SubscriptionResponse getSubscription(User user) {
         Subscription subscription = getOrCreateSubscription(user);
         UsageResponse usage = usageService.getUsage(user);
@@ -86,7 +89,10 @@ public class SubscriptionService {
                 .build();
         }
 
-        double amount = (targetTier == SubscriptionTier.PREMIUM) ? 9.99 : 29.99;
+        double defaultAmount = (targetTier == SubscriptionTier.PREMIUM) ? 9.99 : 29.99;
+        double amount = (pricingProperties.getTierConfig(targetTier) != null)
+            ? pricingProperties.getTierConfig(targetTier).getMonthlyPriceUsd()
+            : defaultAmount;
         PaymentResultResponse paymentResult = paymentService.processPayment(amount, paymentToken);
 
         if (paymentResult.isSuccess()) {

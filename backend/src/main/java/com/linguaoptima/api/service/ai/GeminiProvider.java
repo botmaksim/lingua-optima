@@ -144,7 +144,15 @@ public class GeminiProvider implements AIProvider {
 
                 if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                     JsonNode root = objectMapper.readTree(response.getBody());
-                    return root.path("candidates").get(0).path("content").path("parts").get(0).path("text").asText();
+                    JsonNode candidates = root.path("candidates");
+                    JsonNode parts = candidates.isArray() && !candidates.isEmpty()
+                        ? candidates.get(0).path("content").path("parts")
+                        : null;
+                    if (parts != null && parts.isArray() && !parts.isEmpty()) {
+                        return parts.get(0).path("text").asText();
+                    }
+                    lastException = new RuntimeException("Gemini API returned empty candidates");
+                    continue;
                 }
                 lastException = new RuntimeException("Gemini API returned error status: " + response.getStatusCode());
             } catch (Exception e) {

@@ -4,6 +4,7 @@
  */
 package com.linguaoptima.api.service;
 
+import com.linguaoptima.api.config.PricingProperties;
 import com.linguaoptima.api.domain.Subscription;
 import com.linguaoptima.api.domain.User;
 import com.linguaoptima.api.domain.enums.CefrLevel;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Optional;
@@ -39,6 +41,9 @@ class SubscriptionServiceTest {
     private PaymentService paymentService;
     @Mock
     private UsageService usageService;
+
+    @Spy
+    private PricingProperties pricingProperties = new PricingProperties();
 
     @InjectMocks
     private SubscriptionService subscriptionService;

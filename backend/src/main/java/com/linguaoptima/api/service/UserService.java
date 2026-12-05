@@ -82,6 +82,9 @@ public class UserService {
             existing.setCefrLevel(request.getCefrLevel());
         }
         if (request.getRole() != null) {
+            if (request.getRole() == Role.ADMIN && existing.getRole() != Role.ADMIN) {
+                throw new ForbiddenException("Self-assignment of ADMIN role is not permitted.");
+            }
             existing.setRole(request.getRole());
         }
 
@@ -179,6 +182,12 @@ public class UserService {
         sessionStateRepository.findAllByStudentId(uid).forEach(sessionStateRepository::delete);
         groupStudentRepository.findAllByStudentId(uid).forEach(groupStudentRepository::delete);
         taskAssignmentRepository.findByStudentIdOrderByCreatedAtDesc(uid).forEach(taskAssignmentRepository::delete);
+        if (teacherStudentAliasRepository != null) {
+            teacherStudentAliasRepository.findByTeacherId(uid).forEach(teacherStudentAliasRepository::delete);
+        }
+        if (groupRepository != null) {
+            groupRepository.findByTeacher(user).forEach(groupRepository::delete);
+        }
 
         userRepository.deleteById(uid);
         log.info("User {} deleted successfully under GDPR", uid);

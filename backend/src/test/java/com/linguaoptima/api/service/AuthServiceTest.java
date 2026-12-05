@@ -846,6 +846,28 @@ class AuthServiceTest {
         authService.setGoogleClientId(null);
         TokenResponse nullClientRes = authService.googleLogin(GoogleAuthRequest.builder().idToken("null-client-id-token").build());
         assertNotNull(nullClientRes);
+
+        when(responseSpec.body(Map.class)).thenReturn(Map.of("email", "newgoogleadmin@lingua.com", "name", "Admin Try"));
+        when(userRepository.findByEmail("newgoogleadmin@lingua.com")).thenReturn(Optional.empty());
+        assertThrows(com.linguaoptima.api.exception.ForbiddenException.class, () ->
+            authService.googleLogin(GoogleAuthRequest.builder().idToken("google-tok").role(Role.ADMIN).build())
+        );
+    }
+
+    @Test
+    void testRegister_RejectsAdminRole() {
+        when(userRepository.existsByEmail("hacker@lingua.com")).thenReturn(false);
+        when(valueOperations.get("verification_code:hacker@lingua.com")).thenReturn("123456");
+
+        RegisterRequest adminReg = RegisterRequest.builder()
+            .email("hacker@lingua.com")
+            .password("password123")
+            .fullName("Hacker")
+            .role(Role.ADMIN)
+            .verificationCode("123456")
+            .build();
+
+        assertThrows(com.linguaoptima.api.exception.ForbiddenException.class, () -> authService.register(adminReg));
     }
 }
 

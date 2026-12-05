@@ -36,8 +36,8 @@ spring:
   mail:
     host: ${SMTP_HOST:smtp.gmail.com}
     port: ${SMTP_PORT:587}
-    username: ${SMTP_USER:mrartissite@gmail.com}
-    password: ${SMTP_PASS:fkyxorwhorwbexin}
+    username: ${SMTP_USER:}
+    password: ${SMTP_PASS:}
     properties:
       mail:
         smtp:
@@ -109,7 +109,7 @@ app:
       weekly-token-limit: ${PRICING_EDUCATOR_TOKEN_LIMIT:10000000}
       weekly-evaluation-limit: ${PRICING_EDUCATOR_EVAL_LIMIT:10000}
       weekly-ocr-limit: ${PRICING_EDUCATOR_OCR_LIMIT:2000}
-      monthly-price-usd: ${PRICING_EDUCATOR_PRICE_USD:49.99}
+      monthly-price-usd: ${PRICING_EDUCATOR_PRICE_USD:29.99}
 
 management:
   endpoints:

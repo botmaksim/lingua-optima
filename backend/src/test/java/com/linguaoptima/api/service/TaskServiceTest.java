@@ -2464,6 +2464,17 @@ class TaskServiceTest {
         TaskResponse res = taskService.updateTask(taskId, req, adminUser);
         assertNotNull(res);
         assertEquals(80, res.getTotalPoints());
+
+        User otherTeacher = User.builder().id(UUID.randomUUID()).role(Role.TEACHER).build();
+        Task ownedTask = Task.builder()
+            .id(UUID.randomUUID())
+            .type(TaskType.MCQ)
+            .cefrLevel(CefrLevel.B1)
+            .createdBy(teacherUser)
+            .questions(new ArrayList<>())
+            .build();
+        when(taskRepository.findById(ownedTask.getId())).thenReturn(Optional.of(ownedTask));
+        assertThrows(ForbiddenException.class, () -> taskService.updateTask(ownedTask.getId(), req, otherTeacher));
     }
 }
 

@@ -9,6 +9,7 @@ import com.linguaoptima.api.domain.ProgressRecord;
 import com.linguaoptima.api.domain.User;
 import com.linguaoptima.api.domain.enums.CefrLevel;
 import com.linguaoptima.api.dto.response.ProgressResponse;
+import com.linguaoptima.api.repository.GroupRepository;
 import com.linguaoptima.api.repository.GroupStudentRepository;
 import com.linguaoptima.api.repository.ProgressRecordRepository;
 import com.linguaoptima.api.repository.UserRepository;
@@ -40,6 +41,8 @@ class ProgressServiceTest {
     private ProgressRecordRepository progressRecordRepository;
     @Mock
     private GroupStudentRepository groupStudentRepository;
+    @Mock
+    private GroupRepository groupRepository;
     @Mock
     private UserRepository userRepository;
     @Mock
@@ -350,6 +353,37 @@ class ProgressServiceTest {
         assertEquals(4, updated.getTotalAttempts(), "Attempts should expand to accommodate error count");
         assertEquals(4, updated.getErrorCount());
         assertEquals(0.0, updated.getMasteryScore());
+    }
+
+    @Test
+    void testStudentAndGroupProgressAuthorization() {
+        User teacher = User.builder().id(UUID.randomUUID()).role(com.linguaoptima.api.domain.enums.Role.TEACHER).build();
+        User otherTeacher = User.builder().id(UUID.randomUUID()).role(com.linguaoptima.api.domain.enums.Role.TEACHER).build();
+        User admin = User.builder().id(UUID.randomUUID()).role(com.linguaoptima.api.domain.enums.Role.ADMIN).build();
+
+        com.linguaoptima.api.domain.Group group = com.linguaoptima.api.domain.Group.builder()
+            .id(UUID.randomUUID())
+            .name("Cohort 1")
+            .teacher(teacher)
+            .build();
+
+        when(progressRecordRepository.findByStudentId(student.getId())).thenReturn(List.of());
+        when(groupRepository.findByTeacher(teacher)).thenReturn(List.of(group));
+        when(groupStudentRepository.existsByGroupIdAndStudentIdAndIsActiveTrue(group.getId(), student.getId())).thenReturn(true);
+        when(groupRepository.findByTeacher(otherTeacher)).thenReturn(List.of());
+        when(groupRepository.findById(group.getId())).thenReturn(Optional.of(group));
+        when(groupStudentRepository.findByGroupIdAndIsActiveTrue(group.getId())).thenReturn(List.of());
+
+        assertTrue(progressService.getProgressForStudent(student.getId(), student).isEmpty());
+        assertTrue(progressService.getProgressForStudent(student.getId(), teacher).isEmpty());
+        assertTrue(progressService.getProgressForStudent(student.getId(), admin).isEmpty());
+        assertThrows(com.linguaoptima.api.exception.ForbiddenException.class,
+            () -> progressService.getProgressForStudent(student.getId(), otherTeacher));
+
+        assertTrue(progressService.getGroupProgress(group.getId(), teacher).isEmpty());
+        assertTrue(progressService.getGroupProgress(group.getId(), admin).isEmpty());
+        assertThrows(com.linguaoptima.api.exception.ForbiddenException.class,
+            () -> progressService.getGroupProgress(group.getId(), otherTeacher));
     }
 }
 

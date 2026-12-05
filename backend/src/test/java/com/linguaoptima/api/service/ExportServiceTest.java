@@ -21,6 +21,7 @@ import com.linguaoptima.api.domain.TeacherStudentAlias;
 import com.linguaoptima.api.exception.ForbiddenException;
 import com.linguaoptima.api.repository.GroupRepository;
 import com.linguaoptima.api.repository.GroupStudentRepository;
+import com.linguaoptima.api.repository.GroupTaskRepository;
 import com.linguaoptima.api.repository.ProgressRecordRepository;
 import com.linguaoptima.api.repository.SubmissionRepository;
 import com.linguaoptima.api.repository.TaskAssignmentRepository;
@@ -54,6 +55,8 @@ class ExportServiceTest {
     private GroupRepository groupRepository;
     @Mock
     private GroupStudentRepository groupStudentRepository;
+    @Mock
+    private GroupTaskRepository groupTaskRepository;
     @Mock
     private SubmissionRepository submissionRepository;
     @Mock
@@ -477,5 +480,68 @@ class ExportServiceTest {
         byte[] studentCsv = exportService.generateStudentReport(student.getId(), "csv", teacher);
         assertNotNull(studentCsv);
         assertTrue(new String(studentCsv).contains(student.getFullName()));
+    }
+
+    @Test
+    void testGroupReportFiltersNonCohortTasksAndComputesScaledPoints() {
+        GroupStudent gs = GroupStudent.builder().group(group).student(student).isActive(true).build();
+        when(groupRepository.findById(group.getId())).thenReturn(Optional.of(group));
+        when(groupStudentRepository.findByGroupIdAndIsActiveTrue(group.getId())).thenReturn(List.of(gs));
+
+        Task cohortTask = Task.builder()
+            .id(UUID.randomUUID())
+            .grammarTopic("Conditionals")
+            .type(TaskType.MCQ)
+            .cefrLevel(CefrLevel.B2)
+            .totalPoints(50)
+            .build();
+        Task outsideTask = Task.builder().id(UUID.randomUUID()).grammarTopic("Outside Practice").build();
+
+        com.linguaoptima.api.domain.GroupTask gt = com.linguaoptima.api.domain.GroupTask.builder()
+            .group(group)
+            .task(cohortTask)
+            .build();
+        when(groupTaskRepository.findByGroupIdWithTask(group.getId())).thenReturn(List.of(gt));
+
+        TaskAssignment cohortAssign = TaskAssignment.builder()
+            .id(UUID.randomUUID())
+            .task(cohortTask)
+            .student(student)
+            .assignedBy(teacher)
+            .status(AssignmentStatus.SUBMITTED)
+            .attemptsUsed(1)
+            .maxAttempts(1)
+            .build();
+        TaskAssignment outsideAssign = TaskAssignment.builder()
+            .id(UUID.randomUUID())
+            .task(outsideTask)
+            .student(student)
+            .build();
+
+        Submission cohortSub = Submission.builder()
+            .id(UUID.randomUUID())
+            .assignment(cohortAssign)
+            .student(student)
+            .aiScore(80.0)
+            .submittedAt(LocalDateTime.now())
+            .build();
+        Submission outsideSub = Submission.builder()
+            .id(UUID.randomUUID())
+            .assignment(outsideAssign)
+            .student(student)
+            .aiScore(10.0)
+            .submittedAt(LocalDateTime.now())
+            .build();
+
+        when(submissionRepository.findActiveGroupSubmissions(group.getId())).thenReturn(List.of(cohortSub, outsideSub));
+        when(taskAssignmentRepository.findByStudentIdsWithTaskAndStudent(List.of(student.getId()))).thenReturn(List.of(cohortAssign));
+
+        GroupReportResponse report = exportService.getGroupReportData(group.getId(), teacher);
+        assertEquals(1, report.getTotalSubmissionsCount());
+        assertEquals(80.0, report.getGroupAverageScore());
+        GroupReportResponse.StudentHomeworkResultDto res = report.getHomeworkReports().get(0).getStudentResults().get(0);
+        assertEquals(40.0, res.getScore());
+        assertEquals(50, res.getTotalPoints());
+        assertEquals(80.0, res.getPercentage());
     }
 }

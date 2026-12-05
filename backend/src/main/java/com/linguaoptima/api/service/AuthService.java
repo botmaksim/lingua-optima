@@ -16,6 +16,7 @@ import com.linguaoptima.api.dto.request.RegisterRequest;
 import com.linguaoptima.api.dto.request.ResetPasswordRequest;
 import com.linguaoptima.api.dto.response.TokenResponse;
 import com.linguaoptima.api.dto.response.UserResponse;
+import com.linguaoptima.api.exception.ForbiddenException;
 import com.linguaoptima.api.exception.QuotaExceededException;
 import com.linguaoptima.api.exception.ResourceNotFoundException;
 import com.linguaoptima.api.exception.UnauthorizedException;
@@ -144,6 +145,9 @@ public class AuthService {
         }
 
         Role role = request.getRole() != null ? request.getRole() : Role.STUDENT;
+        if (role == Role.ADMIN) {
+            throw new ForbiddenException("Self-registration with ADMIN role is not permitted.");
+        }
         CefrLevel cefrLevel = request.getCefrLevel() != null ? request.getCefrLevel() : CefrLevel.A1;
 
         String chosenName = request.getFullName().trim();
@@ -319,6 +323,9 @@ public class AuthService {
 
         User user = userRepository.findByEmail(email).orElseGet(() -> {
             Role role = request.getRole() != null ? request.getRole() : Role.STUDENT;
+            if (role == Role.ADMIN) {
+                throw new ForbiddenException("Self-registration with ADMIN role is not permitted.");
+            }
             String rawName = tokenInfo.get("name") != null ? String.valueOf(tokenInfo.get("name")).trim() : "";
             String fullName = !rawName.isBlank() ? rawName : email.split("@")[0];
 
@@ -326,7 +333,9 @@ public class AuthService {
                 .email(email)
                 .passwordHash(passwordEncoder.encode(UUID.randomUUID().toString()))
                 .fullName(fullName)
+                .displayAlias(fullName)
                 .role(role)
+                .cefrLevel(CefrLevel.A1)
                 .createdAt(LocalDateTime.now())
                 .build());
 

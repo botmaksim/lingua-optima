@@ -15,6 +15,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
@@ -272,6 +273,16 @@ public class GlobalExceptionHandler {
                 .timestamp(LocalDateTime.now())
                 .build()
         );
+    }
+
+    /**
+     * @brief Gracefully handles SSE/async request timeouts without attempting JSON serialization over text/event-stream.
+     * @param ex Caught AsyncRequestTimeoutException.
+     * @return Empty HTTP 204 No Content response.
+     */
+    @ExceptionHandler(AsyncRequestTimeoutException.class)
+    public ResponseEntity<Void> handleAsyncRequestTimeout(AsyncRequestTimeoutException ex) {
+        return ResponseEntity.noContent().build();
     }
 
     /**

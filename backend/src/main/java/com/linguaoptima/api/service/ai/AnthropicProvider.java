@@ -99,6 +99,15 @@ public class AnthropicProvider implements AIProvider {
     }
 
     /**
+     * @brief Checks whether Anthropic API key is configured with a real key.
+     * @return true if valid key is configured.
+     */
+    @Override
+    public boolean isConfigured() {
+        return apiKey != null && !apiKey.isBlank() && !apiKey.contains("mock") && !apiKey.contains("dummy");
+    }
+
+    /**
      * @brief Sends message completion request to Anthropic API using the configured model.
      * @param prompt Input prompt text.
      * @return Model completion text.
@@ -106,6 +115,9 @@ public class AnthropicProvider implements AIProvider {
      */
     @Override
     public String complete(String prompt) throws Exception {
+        if (apiKey == null || apiKey.isBlank()) {
+            throw new IllegalStateException("Anthropic API key is not configured");
+        }
         String url = baseUrl.replaceAll("/+$", "") + "/messages";
 
         HttpHeaders headers = new HttpHeaders();
@@ -126,7 +138,11 @@ public class AnthropicProvider implements AIProvider {
 
         if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
             JsonNode root = objectMapper.readTree(response.getBody());
-            return root.path("content").get(0).path("text").asText();
+            JsonNode contentArray = root.path("content");
+            if (!contentArray.isArray() || contentArray.isEmpty()) {
+                throw new RuntimeException("Anthropic API returned empty content array");
+            }
+            return contentArray.get(0).path("text").asText();
         }
 
         throw new RuntimeException("Anthropic API returned status: " + response.getStatusCode());
