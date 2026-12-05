@@ -113,7 +113,7 @@ export const SubscriptionPage: React.FC = () => {
         'Unlimited AI essay & diagnostic evaluations',
         'Unlimited handwritten OCR scans',
         'Deep CEFR rubric & lexical diversity feedback',
-        'Priority Groq & Gemini AI fallback pipeline',
+        'Priority OpenRouter, Groq & Gemini multi-provider failover',
         'Bring-Your-Own-Key (BYOK) AES-256 fallback',
         'Offline submission queue & auto-sync',
       ],

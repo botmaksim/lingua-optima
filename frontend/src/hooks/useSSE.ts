@@ -20,9 +20,13 @@ export const useSSE = () => {
     if (!isAuthenticated) return;
 
     let eventSource: EventSource | null = null;
-    let reconnectTimeout: any = null;
+    let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
 
     const connect = () => {
+      if (cancelled || !useAuthStore.getState().isAuthenticated) {
+        return;
+      }
       eventSource = notificationApi.connectSSE(
         (notification) => {
           addNotification(notification);
@@ -31,12 +35,21 @@ export const useSSE = () => {
           if (eventSource) {
             eventSource.close();
           }
+          if (cancelled) {
+            return;
+          }
           try {
             await authApi.refreshToken();
-          } catch {
-            // Refresh token may be absent or user logged out
+          } catch (err: any) {
+            // Stop reconnect loop on explicit auth rejection or logout; only retry transient network failures
+            const status = err?.response?.status;
+            if (!useAuthStore.getState().isAuthenticated || status === 401 || status === 403) {
+              return;
+            }
           }
-          reconnectTimeout = setTimeout(connect, 5000);
+          if (!cancelled && useAuthStore.getState().isAuthenticated) {
+            reconnectTimeout = setTimeout(connect, 5000);
+          }
         }
       );
     };
@@ -44,6 +57,7 @@ export const useSSE = () => {
     connect();
 
     return () => {
+      cancelled = true;
       if (eventSource) eventSource.close();
       if (reconnectTimeout) clearTimeout(reconnectTimeout);
     };

@@ -6,7 +6,7 @@
 /**
  * @brief Versioned cache storage key for static shell assets.
  */
-const CACHE_NAME = 'lingua-optima-v2';
+const CACHE_NAME = 'lingua-optima-v3';
 
 /**
  * @brief Core application shell assets pre-cached during Service Worker installation.
@@ -44,13 +44,19 @@ self.addEventListener('activate', (event) => {
 });
 
 /**
- * @brief Service Worker fetch interceptor applying Network-First for API routes and Cache-First for static assets.
+ * @brief Service Worker fetch interceptor applying Network-First for HTML navigations and API routes,
+ * and Cache-First only for versioned static assets.
  */
 self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') {
+    return;
+  }
+
   const url = new URL(event.request.url);
 
-  // Never intercept SSE streaming connections
+  // Never intercept cross-origin requests or SSE streaming connections
   if (
+    url.origin !== self.location.origin ||
     url.pathname.includes('/notifications/subscribe') ||
     url.pathname.includes('/notifications/stream')
   ) {
@@ -72,22 +78,54 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) {
-        return cached;
-      }
-      return fetch(event.request).then((response) => {
-        if (response && response.status === 200 && response.type === 'basic') {
-          const responseToCache = response.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache);
-          });
+  // Network-First for HTML / SPA route navigations so deployments never serve stale bundle manifests
+  if (
+    event.request.mode === 'navigate' ||
+    url.pathname === '/' ||
+    url.pathname.endsWith('.html')
+  ) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200 && response.type === 'basic') {
+            const responseToCache = response.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put('/index.html', responseToCache);
+            });
+          }
+          return response;
+        })
+        .catch(() => caches.match('/index.html').then((cached) => cached || caches.match('/')))
+    );
+    return;
+  }
+
+  // Cache-First for immutable hashed bundles and static assets
+  if (
+    url.pathname.startsWith('/assets/') ||
+    url.pathname.endsWith('.svg') ||
+    url.pathname.endsWith('.png') ||
+    url.pathname.endsWith('.woff2') ||
+    url.pathname.endsWith('.css') ||
+    url.pathname.endsWith('.js')
+  ) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        if (cached) {
+          return cached;
         }
-        return response;
-      });
-    })
-  );
+        return fetch(event.request).then((response) => {
+          if (response && response.status === 200 && response.type === 'basic') {
+            const responseToCache = response.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, responseToCache);
+            });
+          }
+          return response;
+        });
+      })
+    );
+  }
 });
 
 /**

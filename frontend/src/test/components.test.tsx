@@ -30,6 +30,10 @@ import { SpeakingConfigPanel, TARGET_SOUND_PRESETS } from '../components/teacher
 import { SpeakingPracticeView } from '../components/common/SpeakingPracticeView';
 import { GrammarConfigPanel } from '../components/teacher/GrammarConfigPanel';
 import { QuickModePanel } from '../components/common/QuickModePanel';
+import { GenerateTask } from '../components/student/GenerateTask';
+import { ProfilePage } from '../pages/ProfilePage';
+import { apiKeyApi } from '../api/apiKeyApi';
+import { customCurriculumApi } from '../api/customCurriculumApi';
 import { getIpaTranscription, alignSpokenWords, speakWord, speakText, stopSpeech } from '../utils/phonetics';
 
 describe('CefrBadge component', () => {
@@ -2395,6 +2399,92 @@ describe('TaskView True/False Justification & AI Evaluation Payload', () => {
     expect(submitSpy).toHaveBeenCalledTimes(1);
     const submittedText = submitSpy.mock.calls[0][0].text;
     expect(submittedText).toContain('Q1: False | Correction: In fact, solar energy grew by 35% in 2025.');
+  });
+
+  it('keeps Platform OpenRouter active when BYOK keys exist unless BYOK mode is chosen, and allows switching between multiple BYOK keys', async () => {
+    vi.spyOn(apiKeyApi, 'getKeys').mockResolvedValue([
+      { id: 'k1', provider: 'GROQ', modelName: 'qwen/qwen3.8-27b', maskedKey: 'gsk_***1' },
+      { id: 'k2', provider: 'ZAI', modelName: 'glm-5', maskedKey: 'zai_***2' },
+    ] as any);
+    vi.spyOn(taskApi, 'getTopicsCatalog').mockResolvedValue({
+      topicsByLevel: { B1: ['Passive Voice'] },
+      mixedTopicsByLevel: { B1: [] },
+      domains: ['Academic'],
+    } as any);
+    vi.spyOn(customCurriculumApi, 'getCustomCurriculum').mockResolvedValue([]);
+    const genSpy = vi.spyOn(taskApi, 'generateTask').mockResolvedValue({ id: 'task-123', type: 'MCQ' } as any);
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/student/generate']}>
+        <Routes>
+          <Route path="/student/generate" element={<GenerateTask />} />
+          <Route path="/student/task/:id" element={<div>Task Page</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const detailedBtns = await screen.findAllByRole('button', { name: /Detailed Studio/i });
+    fireEvent.click(detailedBtns[0]);
+
+    const submitBtn = await screen.findByRole('button', { name: /Generate Task/i });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(genSpy).toHaveBeenCalledWith(expect.objectContaining({ provider: 'OPENROUTER' }));
+    });
+
+    unmount();
+
+    render(
+      <MemoryRouter initialEntries={['/student/generate']}>
+        <Routes>
+          <Route path="/student/generate" element={<GenerateTask />} />
+          <Route path="/student/task/:id" element={<div>Task Page</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const detailedBtns2 = await screen.findAllByRole('button', { name: /Detailed Studio/i });
+    fireEvent.click(detailedBtns2[0]);
+
+    const byokToggle = await screen.findByRole('button', { name: /Custom Key \(BYOK\)/i });
+    fireEvent.click(byokToggle);
+
+    const selectEl = await screen.findByLabelText(/Select personal API key/i);
+    fireEvent.change(selectEl, { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generate Task/i }));
+
+    await waitFor(() => {
+      expect(genSpy).toHaveBeenLastCalledWith(expect.objectContaining({ provider: 'ZAI', modelName: 'glm-5' }));
+    });
+  });
+
+  it('links educator guide on ProfilePage directly to /teacher/groups instead of broken /groups', async () => {
+    useAuthStore.setState({
+      user: {
+        id: 't1',
+        email: 'prof@lingua.com',
+        fullName: 'Prof',
+        role: 'TEACHER',
+        cefrLevel: 'C1',
+        streakCount: 0,
+        freezeTokens: 0,
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+      isAuthenticated: true,
+    });
+    vi.spyOn(apiKeyApi, 'getKeys').mockResolvedValue([]);
+
+    render(
+      <MemoryRouter initialEntries={['/profile']}>
+        <Routes>
+          <Route path="/profile" element={<ProfilePage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const cohortsLink = await screen.findByRole('link', { name: 'Cohorts' });
+    expect(cohortsLink).toHaveAttribute('href', '/teacher/groups');
   });
 });
 

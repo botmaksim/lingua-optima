@@ -82,7 +82,7 @@ export const PrivacyPolicy: React.FC = () => {
             <span>2. Artificial Intelligence & Diagnostic Processing</span>
           </h2>
           <p>
-            Lingua Optima employs state-of-the-art language models (Groq Llama 3 and Google Gemini) to generate contextual pedagogical exercises,
+            Lingua Optima employs state-of-the-art language models (OpenRouter, Groq, and Google Gemini, plus optional BYOK providers) to generate contextual pedagogical exercises,
             perform automated essay evaluation, and synthesize granular grammatical recommendations.
           </p>
           <p className="text-xs sm:text-sm text-slate-700 bg-slate-50 p-4 rounded-2xl border border-slate-100">

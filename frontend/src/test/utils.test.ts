@@ -3,7 +3,7 @@
  * @brief Unit tests for frontend utility functions (wordCount, cefrColors, formatDate).
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { getWordCount } from '../utils/wordCount';
 import { getCefrBadgeClasses } from '../utils/cefrColors';
 import { formatDate } from '../utils/formatDate';
@@ -13,6 +13,11 @@ import {
   parseSituationContent,
   evaluateSituationalSpeech
 } from '../utils/phonetics';
+import {
+  isSystemFreeProvider,
+  fetchLiveModelsForProvider,
+  getDefaultModelForProvider,
+} from '../constants/aiModels';
 
 describe('wordCount utility', () => {
   it('returns 0 for empty or whitespace string', () => {
@@ -173,6 +178,23 @@ Sample Response:
     expect(result.accuracyScore).toBe(85);
     expect(result.overallScore).toBe(85);
     expect(result.generalFeedback[0]).toContain('Audio recording captured successfully');
+  });
+});
+
+describe('aiModels catalog utilities', () => {
+  it('identifies OpenRouter as the only default free cloud provider', () => {
+    expect(isSystemFreeProvider('OPENROUTER')).toBe(true);
+    expect(isSystemFreeProvider('ZAI')).toBe(false);
+    expect(isSystemFreeProvider('GROQ')).toBe(false);
+    expect(getDefaultModelForProvider('OPENROUTER')).toContain('nvidia/nemotron');
+  });
+
+  it('falls back to curated catalog when live proxy fetch fails', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Offline'));
+    const fallbackModels = await fetchLiveModelsForProvider('ZAI');
+    expect(fallbackModels.length).toBeGreaterThan(0);
+    expect(fallbackModels[0].id).toBe('glm-5');
+    fetchSpy.mockRestore();
   });
 });
 

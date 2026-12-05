@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Key,
   ShieldCheck,
@@ -495,7 +495,7 @@ export const ProfilePage: React.FC = () => {
               • <strong>Role Switching:</strong> Any user can toggle between Student and Educator mode with a single click using the switch above.
             </p>
             <p className="leading-relaxed">
-              • <strong>Creating Cohorts:</strong> Navigate to <a href="/groups" className="text-primary font-bold hover:underline">Cohorts</a>, click "Create Cohort", and enter a class name (e.g. "IELTS 2026 Group A").
+              • <strong>Creating Cohorts:</strong> Navigate to <Link to="/teacher/groups" className="text-primary font-bold hover:underline">Cohorts</Link>, click "Create Cohort", and enter a class name (e.g. "IELTS 2026 Group A").
             </p>
             <p className="leading-relaxed">
               • <strong>Deploying Tasks:</strong> In the Task Configurator, select your target cohort and click "Deploy Task". All enrolled students will receive the assignment with deadline tracking.

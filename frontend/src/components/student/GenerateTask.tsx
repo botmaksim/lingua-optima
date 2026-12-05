@@ -135,16 +135,11 @@ export const GenerateTask: React.FC = () => {
       .then((data) => setSavedVocabSets(data || []))
       .catch((err) => console.warn('Could not load saved vocabulary:', err));
 
-    // Load user API keys
+    // Load user API keys (keep platform OpenRouter as initial engine unless BYOK mode is chosen)
     apiKeyApi
       .getKeys()
       .then((keys) => {
         setSavedKeys(keys);
-        if (keys.length > 0) {
-          const first = keys[0];
-          setProvider(first.provider);
-          setModelName(first.modelName || getDefaultModelForProvider(first.provider));
-        }
       })
       .catch(() => {});
   }, []);
@@ -669,15 +664,43 @@ export const GenerateTask: React.FC = () => {
                 </span>
               </div>
             ) : savedKeys.length > 0 ? (
-              <div className="flex items-center justify-between p-3.5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs gap-3">
                 <div className="flex items-center space-x-3">
                   <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center flex-shrink-0">
                     <Key className="w-4 h-4" />
                   </div>
                   <div>
-                    <span className="text-xs font-bold text-slate-800">
-                      {savedKeys[0].provider} · {savedKeys[0].modelName || 'Default Model'}
-                    </span>
+                    {savedKeys.length > 1 ? (
+                      <div className="flex items-center space-x-2">
+                        <label htmlFor="student-byok-key-select" className="sr-only">
+                          Select personal API key
+                        </label>
+                        <select
+                          id="student-byok-key-select"
+                          name="byokKey"
+                          value={Math.max(0, savedKeys.findIndex((k) => k.provider === provider))}
+                          onChange={(e) => {
+                            const idx = parseInt(e.target.value, 10);
+                            const selected = savedKeys[idx];
+                            if (selected) {
+                              setProvider(selected.provider);
+                              setModelName(selected.modelName || getDefaultModelForProvider(selected.provider));
+                            }
+                          }}
+                          className="text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-primary"
+                        >
+                          {savedKeys.map((k, idx) => (
+                            <option key={k.id || idx} value={idx}>
+                              {k.provider} · {k.modelName || 'Default'}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ) : (
+                      <span className="text-xs font-bold text-slate-800">
+                        {savedKeys[0].provider} · {savedKeys[0].modelName || 'Default Model'}
+                      </span>
+                    )}
                     <span className="text-[11px] text-slate-500 block">Using your personal API key</span>
                   </div>
                 </div>

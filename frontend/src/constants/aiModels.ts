@@ -268,7 +268,7 @@ export const useProviderModels = (provider: AIProviderType) => {
     fetchLiveModelsForProvider(provider).then((liveList) => {
       if (active) {
         setModels(liveList);
-        setIsLiveSynced(true);
+        setIsLiveSynced(liveModelsCache.has(provider));
       }
     });
 
@@ -283,7 +283,7 @@ export const useProviderModels = (provider: AIProviderType) => {
 /**
  * @brief Checks if an AI provider is supported out-of-the-box via platform free cloud keys.
  * @param provider Target AI provider.
- * @return True if platform default (GEMINI or GROQ), false if BYOK.
+ * @return True if platform default (OPENROUTER), false if BYOK.
  */
 export const isSystemFreeProvider = (provider: AIProviderType): boolean => {
   return provider === 'OPENROUTER';

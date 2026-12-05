@@ -59,7 +59,7 @@ export const Landing: React.FC = () => {
       icon: ShieldCheck,
       title: 'Bring Your Own API Key (BYOK)',
       description:
-        'Supply your DeepSeek, Qwen, Gemini, GPT, Claude, or Groq key with client-side AES-256-GCM encryption.',
+        'Supply your OpenRouter, Z.ai, DeepSeek, Qwen, Kimi, Gemini, OpenAI, Claude, or Groq key protected by AES-256-GCM encryption.',
     },
   ];
 

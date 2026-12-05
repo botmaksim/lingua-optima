@@ -396,7 +396,10 @@ export const ConfigureTask: React.FC = () => {
         ? {
             speakingTitle: speakingTitle.trim() || undefined,
             targetSounds: targetSounds.trim() || undefined,
-            speakingLength: speakingLength.trim() || undefined,
+            speakingLength:
+              speakingLength === 'CUSTOM'
+                ? `Custom (${customWordCount || 150} words${customInstructions ? `: ${customInstructions}` : ''})`
+                : speakingLength.trim() || undefined,
             pronunciationPackId: pronunciationPackId || undefined,
             speakingMode: speakingMode,
             numberOfQuestions: 1,
@@ -478,6 +481,7 @@ export const ConfigureTask: React.FC = () => {
               speakingTitle: params.speakingConfig.speakingTitle,
               targetSounds: params.speakingConfig.targetSounds,
               speakingLength: params.speakingConfig.speakingLength,
+              speakingMode: params.speakingConfig.speakingMode,
               pronunciationPackId: params.speakingConfig.pronunciationPackId,
               numberOfQuestions: 1,
               totalPoints: totalPoints || 100,
