@@ -125,6 +125,18 @@ class AIProvidersTest {
 
         String res = provider.complete("hello");
         assertEquals("Gemini response", res);
+
+        String overrideRes = provider.complete("hello", "gemini-3.8-flash");
+        assertEquals("Gemini response", overrideRes);
+        org.mockito.Mockito.verify(restTemplate).exchange(
+            contains("/models/gemini-3.8-flash:generateContent"),
+            eq(HttpMethod.POST),
+            any(HttpEntity.class),
+            eq(String.class)
+        );
+
+        GeminiProvider blankModel = new GeminiProvider("gemini-key", "https://generativelanguage.googleapis.com", "  ", restTemplate, objectMapper);
+        assertEquals("Gemini response", blankModel.complete("hello", "  "));
     }
 
     /**

@@ -152,7 +152,7 @@ public class SubmissionService {
         Map<String, Object> scoring;
         String provider = student.getPreferredProvider() != null
             ? "AI_" + student.getPreferredProvider().name()
-            : "AI_OPENROUTER";
+            : "AI_GEMINI";
         boolean isSpeaking = "SPEAKING".equalsIgnoreCase(request.getType())
                 || (assignment != null && assignment.getTask() != null && assignment.getTask().getType() == TaskType.SPEAKING)
                 || (request.getText() != null && request.getText().startsWith("[SPEAKING_PRACTICE]"));

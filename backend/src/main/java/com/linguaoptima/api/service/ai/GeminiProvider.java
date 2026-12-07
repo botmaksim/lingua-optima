@@ -34,9 +34,10 @@ public class GeminiProvider implements AIProvider {
     private final ObjectMapper objectMapper;
 
     /**
-     * @brief Constructs a GeminiProvider with injected API key, base URL, and HTTP client components.
+     * @brief Constructs a GeminiProvider with injected API key, base URL, model, and HTTP client components.
      * @param apiKey Configured Gemini API key.
      * @param baseUrl Configured Gemini API base URL.
+     * @param modelName Configured default Gemini model identifier.
      * @param restTemplate RestTemplate HTTP client.
      * @param objectMapper Jackson JSON mapper.
      */
@@ -44,32 +45,26 @@ public class GeminiProvider implements AIProvider {
     public GeminiProvider(
         @Value("${app.ai.gemini.api-key:dummy-gemini-key}") String apiKey,
         @Value("${app.ai.gemini.base-url:https://generativelanguage.googleapis.com}") String baseUrl,
-        RestTemplate restTemplate,
-        ObjectMapper objectMapper
-    ) {
-        this(apiKey, baseUrl, DEFAULT_MODEL, restTemplate, objectMapper);
-    }
-
-    /**
-     * @brief Constructs a GeminiProvider with custom model name and base URL.
-     * @param apiKey Gemini API key.
-     * @param baseUrl Gemini API base URL.
-     * @param modelName Selected model identifier.
-     * @param restTemplate RestTemplate HTTP client.
-     * @param objectMapper Jackson JSON mapper.
-     */
-    public GeminiProvider(
-        String apiKey,
-        String baseUrl,
-        String modelName,
+        @Value("${app.ai.gemini.model:gemini-3.5-flash}") String modelName,
         RestTemplate restTemplate,
         ObjectMapper objectMapper
     ) {
         this.apiKey = apiKey;
         this.baseUrl = baseUrl;
-        this.modelName = Objects.requireNonNullElse(modelName, DEFAULT_MODEL);
+        this.modelName = (modelName != null && !modelName.isBlank()) ? modelName : DEFAULT_MODEL;
         this.restTemplate = restTemplate;
         this.objectMapper = objectMapper;
+    }
+
+    /**
+     * @brief Constructs a GeminiProvider with custom base URL and default model.
+     * @param apiKey Gemini API key.
+     * @param baseUrl Gemini API base URL.
+     * @param restTemplate RestTemplate HTTP client.
+     * @param objectMapper Jackson JSON mapper.
+     */
+    public GeminiProvider(String apiKey, String baseUrl, RestTemplate restTemplate, ObjectMapper objectMapper) {
+        this(apiKey, baseUrl, DEFAULT_MODEL, restTemplate, objectMapper);
     }
 
     /**
@@ -108,15 +103,29 @@ public class GeminiProvider implements AIProvider {
      */
     @Override
     public String complete(String prompt) throws Exception {
+        return complete(prompt, null);
+    }
+
+    /**
+     * @brief Sends content generation request to Google Gemini API using an optional per-request model override.
+     * @param prompt Input prompt text.
+     * @param modelOverride Optional Gemini model override (uses configured default if null or blank).
+     * @return Generated model candidate text.
+     * @throws Exception if HTTP exchange fails or non-2xx status code is returned.
+     */
+    public String complete(String prompt, String modelOverride) throws Exception {
         if (apiKey == null || apiKey.isBlank()) {
             throw new IllegalStateException("Gemini API key is not configured");
         }
 
         List<String> modelsToTry = new java.util.ArrayList<>();
-        if (modelName != null && !modelName.isBlank()) {
+        if (modelOverride != null && !modelOverride.isBlank()) {
+            modelsToTry.add(modelOverride.trim());
+        }
+        if (modelName != null && !modelName.isBlank() && !modelsToTry.contains(modelName)) {
             modelsToTry.add(modelName);
         }
-        for (String m : List.of("gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.7-flash")) {
+        for (String m : List.of("gemini-3.5-flash", "gemini-flash-latest", "gemini-2.5-flash", "gemini-3.1-flash-lite")) {
             if (!modelsToTry.contains(m)) {
                 modelsToTry.add(m);
             }

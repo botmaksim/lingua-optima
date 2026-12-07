@@ -72,6 +72,7 @@ app:
     gemini:
       api-key: ${GEMINI_API_KEY:mock-gemini-key}
       base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
+      model: ${GEMINI_MODEL:gemini-3.5-flash}
     openai:
       base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
     anthropic:

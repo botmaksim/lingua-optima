@@ -139,38 +139,37 @@ public class AIBrokerService {
      * @return Raw JSON response containing generated questions and metadata.
      */
     public String generateTaskContent(String prompt, User user) {
-        return executeAiCall(prompt, user, false, "TASK_GENERATION");
+        return executeAiCall(prompt, user, "TASK_GENERATION");
     }
 
     /**
-     * @brief Evaluates and grades student essay using primary (fallback secondary), without caching.
+     * @brief Evaluates and grades student essay using Gemini (fallback Groq/OpenRouter), without caching.
      * @param prompt Essay evaluation rubric prompt.
      * @param user Authenticated student.
      * @return AI evaluation JSON string.
      */
     public String scoreEssay(String prompt, User user) {
-        return executeAiCall(prompt, user, true, "ESSAY_SCORING");
+        return executeAiCall(prompt, user, "ESSAY_SCORING");
     }
 
     /**
-     * @brief Checks and scores grammar exercises using primary (fallback secondary).
+     * @brief Checks and scores grammar exercises using Gemini (fallback Groq/OpenRouter).
      * @param prompt Grammar evaluation prompt.
      * @param user Authenticated student.
      * @return AI evaluation JSON string.
      */
     public String checkGrammar(String prompt, User user) {
-        return executeAiCall(prompt, user, false, "GRAMMAR_CHECK");
+        return executeAiCall(prompt, user, "GRAMMAR_CHECK");
     }
 
     /**
-     * @brief Shared execution pipeline applying rate limits, BYOK routing, and platform fallback.
+     * @brief Shared execution pipeline applying rate limits, BYOK routing, and Gemini-default platform fallback.
      * @param prompt Prompt sent to the LLM.
      * @param user Authenticated user (nullable).
-     * @param preferGeminiWhenNoOpenRouter Prefer Gemini over Groq when OpenRouter is unconfigured.
      * @param taskType Logical operation tag for failure queue persistence.
      * @return Generated AI response string.
      */
-    private String executeAiCall(String prompt, User user, boolean preferGeminiWhenNoOpenRouter, String taskType) {
+    private String executeAiCall(String prompt, User user, String taskType) {
         checkUserRateLimit(user);
 
         AIProvider customProvider = getUserCustomProvider(user).orElse(null);
@@ -178,69 +177,47 @@ public class AIBrokerService {
             return executeWithUserKey(customProvider, prompt);
         }
 
-        String preferredPlatformModel = resolvePlatformModelOverride(user);
-        AIProvider primary = resolvePrimaryProvider(preferGeminiWhenNoOpenRouter);
-        AIProvider secondary = resolveSecondaryProvider(primary, preferGeminiWhenNoOpenRouter);
-        return executeWithFallback(primary, secondary, prompt, preferredPlatformModel, user, taskType);
+        AIProvider primary = resolvePrimaryProvider();
+        AIProvider secondary = resolveSecondaryProvider(primary);
+        return executeWithFallback(primary, secondary, prompt, user, taskType);
     }
 
     /**
-     * @brief Resolves optional model override when routing through platform OpenRouter.
-     * @param user Authenticated user (nullable).
-     * @return Model identifier override or null if default should be used.
-     */
-    private String resolvePlatformModelOverride(User user) {
-        if (user == null || user.getPreferredModel() == null || user.getPreferredModel().isBlank()) {
-            return null;
-        }
-        com.linguaoptima.api.domain.enums.AIProvider preferred = user.getPreferredProvider();
-        if (preferred == null || preferred == com.linguaoptima.api.domain.enums.AIProvider.OPENROUTER) {
-            return user.getPreferredModel().trim();
-        }
-        return null;
-    }
-
-    /**
-     * @brief Resolves default primary AI provider prioritizing OpenRouter (if configured), then Groq/Gemini.
-     * @param preferGeminiWhenNoOpenRouter Flag indicating preference for Gemini when OpenRouter is unconfigured.
+     * @brief Resolves default primary AI provider prioritizing Gemini (if configured), then Groq/OpenRouter.
      * @return Primary AIProvider instance.
      */
-    private AIProvider resolvePrimaryProvider(boolean preferGeminiWhenNoOpenRouter) {
-        if (openRouterProvider != null && openRouterProvider.isConfigured()) {
-            return openRouterProvider;
-        }
-        if (preferGeminiWhenNoOpenRouter && geminiProvider != null && geminiProvider.isConfigured()) {
+    private AIProvider resolvePrimaryProvider() {
+        if (geminiProvider != null && geminiProvider.isConfigured()) {
             return geminiProvider;
         }
         if (groqProvider != null && groqProvider.isConfigured()) {
             return groqProvider;
         }
-        return geminiProvider;
+        if (openRouterProvider != null && openRouterProvider.isConfigured()) {
+            return openRouterProvider;
+        }
+        return geminiProvider != null ? geminiProvider : groqProvider;
     }
 
     /**
      * @brief Resolves backup secondary AI provider when primary fails.
      * @param primary Active primary provider to avoid duplicate fallback.
-     * @param preferGeminiWhenNoOpenRouter Flag indicating preference for Gemini when OpenRouter is unconfigured.
      * @return Fallback AIProvider instance.
      */
-    private AIProvider resolveSecondaryProvider(AIProvider primary, boolean preferGeminiWhenNoOpenRouter) {
-        if (preferGeminiWhenNoOpenRouter) {
-            if (primary != geminiProvider && geminiProvider != null && geminiProvider.isConfigured()) {
-                return geminiProvider;
-            }
-            if (primary != groqProvider && groqProvider != null && groqProvider.isConfigured()) {
-                return groqProvider;
-            }
-        } else {
-            if (primary != groqProvider && groqProvider != null && groqProvider.isConfigured()) {
-                return groqProvider;
-            }
-            if (primary != geminiProvider && geminiProvider != null && geminiProvider.isConfigured()) {
-                return geminiProvider;
-            }
+    private AIProvider resolveSecondaryProvider(AIProvider primary) {
+        if (primary != groqProvider && groqProvider != null && groqProvider.isConfigured()) {
+            return groqProvider;
         }
-        return (primary == groqProvider) ? geminiProvider : groqProvider;
+        if (primary != openRouterProvider && openRouterProvider != null && openRouterProvider.isConfigured()) {
+            return openRouterProvider;
+        }
+        if (primary != geminiProvider && geminiProvider != null && geminiProvider.isConfigured()) {
+            return geminiProvider;
+        }
+        if (primary != groqProvider && groqProvider != null) {
+            return groqProvider;
+        }
+        return (primary != openRouterProvider) ? openRouterProvider : geminiProvider;
     }
 
     /**
@@ -274,7 +251,6 @@ public class AIBrokerService {
         AIProvider primary,
         AIProvider secondary,
         String prompt,
-        String preferredPlatformModel,
         User user,
         String taskType
     ) {
@@ -284,20 +260,20 @@ public class AIBrokerService {
         }
         try {
             log.info("Attempting primary AI provider: {}", primary.getProviderName());
-            return invokePlatformProvider(primary, prompt, preferredPlatformModel);
+            return invokePlatformProvider(primary, prompt, user);
         } catch (Exception e1) {
             String secondaryName = secondary != null ? secondary.getProviderName() : "NONE";
             log.warn("Primary provider {} failed: {}. Falling back to secondary: {}",
                 primary.getProviderName(), e1.getMessage(), secondaryName);
             if (secondary != null && secondary != primary) {
                 try {
-                    return invokePlatformProvider(secondary, prompt, preferredPlatformModel);
+                    return invokePlatformProvider(secondary, prompt, user);
                 } catch (Exception e2) {
                     log.warn("Secondary provider {} failed: {}. Retrying primary...", secondaryName, e2.getMessage());
                 }
             }
             try {
-                return invokePlatformProvider(primary, prompt, preferredPlatformModel);
+                return invokePlatformProvider(primary, prompt, user);
             } catch (Exception e3) {
                 log.error("All AI providers failed. Queueing request.");
                 queueFailedTask(prompt, user, taskType);
@@ -306,9 +282,19 @@ public class AIBrokerService {
         }
     }
 
-    private String invokePlatformProvider(AIProvider provider, String prompt, String preferredPlatformModel) throws Exception {
-        if (preferredPlatformModel != null && provider instanceof OpenRouterProvider openRouter) {
-            return openRouter.complete(prompt, preferredPlatformModel);
+    private String invokePlatformProvider(AIProvider provider, String prompt, User user) throws Exception {
+        if (user != null && user.getPreferredModel() != null && !user.getPreferredModel().isBlank()) {
+            String model = user.getPreferredModel().trim();
+            com.linguaoptima.api.domain.enums.AIProvider preferred = user.getPreferredProvider();
+            if (provider instanceof GeminiProvider gemini
+                    && (preferred == null || preferred == com.linguaoptima.api.domain.enums.AIProvider.GEMINI)
+                    && !model.contains("/")) {
+                return gemini.complete(prompt, model);
+            }
+            if (provider instanceof OpenRouterProvider openRouter
+                    && preferred == com.linguaoptima.api.domain.enums.AIProvider.OPENROUTER) {
+                return openRouter.complete(prompt, model);
+            }
         }
         return provider.complete(prompt);
     }
