@@ -527,6 +527,31 @@ class AIBrokerServiceTest {
             restTemplate, objectMapper, stringRedisTemplate
         );
         assertThrows(AIServiceException.class, () -> emptyBroker.generateTaskContent("prompt", null));
+
+        final long[] clockTicks = {1_000L, 28_000L};
+        final int[] tickIdx = {0};
+        AIBrokerService slowBroker = new AIBrokerService(
+            groqProvider,
+            geminiProvider,
+            openRouterProvider,
+            apiKeyRepository,
+            encryptionService,
+            pendingAiTaskRepository,
+            restTemplate,
+            objectMapper,
+            stringRedisTemplate
+        ) {
+            @Override
+            protected long currentTimeMillis() {
+                int i = Math.min(tickIdx[0]++, clockTicks.length - 1);
+                return clockTicks[i];
+            }
+        };
+        when(openRouterProvider.isConfigured()).thenReturn(true);
+        when(openRouterProvider.complete(anyString())).thenThrow(new RuntimeException("OpenRouter 504 timeout"));
+        when(geminiProvider.isConfigured()).thenReturn(true);
+        when(geminiProvider.complete(anyString())).thenThrow(new RuntimeException("Gemini unavailable"));
+        assertThrows(AIServiceException.class, () -> slowBroker.generateTaskContent("slow-prompt", user));
     }
 }
 

@@ -267,6 +267,22 @@ class ScoringServiceTest {
         Map<String, Object> nullResult = scoringService.scoreSpeakingTask(null, null, user);
         assertNotNull(nullResult);
         assertEquals(85.0, nullResult.get("score"));
+
+        String situationPayload = """
+            Task Mode: SITUATION
+            Overall Score: 88%
+            Speech Rate: 115 WPM
+            """;
+        Map<String, Object> situationResult = scoringService.scoreSpeakingTask(situationPayload, "Scenario rubric", user);
+        assertEquals(88.0, situationResult.get("score"));
+        @SuppressWarnings("unchecked")
+        var sitItems = (java.util.List<Map<String, Object>>) situationResult.get("items");
+        assertEquals("Communicative situation role-play and spoken delivery", sitItems.get(0).get("question"));
+        assertEquals("Communicative Role-Play & Situational Fluency", sitItems.get(0).get("grammarRule"));
+
+        when(aiBrokerService.checkGrammar(anyString(), eq(user))).thenReturn(null);
+        Map<String, Object> nullGrammar = scoringService.scoreGrammarTask("My sentence", "Key", user);
+        assertEquals(70.0, scoringService.extractScore(nullGrammar));
     }
 }
 

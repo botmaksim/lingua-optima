@@ -252,7 +252,7 @@ public class AIBrokerService {
             queueFailedTask(prompt, user, taskType);
             throw new AIServiceException("AI service temporarily unavailable. Your request has been queued.");
         }
-        long attemptStartMs = System.currentTimeMillis();
+        long attemptStartMs = currentTimeMillis();
         try {
             log.info("Attempting primary AI provider: {}", primary.getProviderName());
             return invokePlatformProvider(primary, prompt, user);
@@ -267,9 +267,9 @@ public class AIBrokerService {
                     log.warn("Secondary provider {} failed: {}. Retrying primary...", secondaryName, e2.getMessage());
                 }
             }
-            if (System.currentTimeMillis() - attemptStartMs > 25_000L) {
-                log.error("All AI providers failed after {}ms; skipping slow retry and queueing request.",
-                    System.currentTimeMillis() - attemptStartMs);
+            long elapsedMs = currentTimeMillis() - attemptStartMs;
+            if (elapsedMs > 25_000L) {
+                log.error("All AI providers failed after {}ms; skipping slow retry and queueing request.", elapsedMs);
                 queueFailedTask(prompt, user, taskType);
                 throw new AIServiceException("AI service temporarily timed out. Your request has been queued.");
             }
@@ -281,6 +281,10 @@ public class AIBrokerService {
                 throw new AIServiceException("AI service temporarily unavailable. Your request has been queued.");
             }
         }
+    }
+
+    protected long currentTimeMillis() {
+        return System.currentTimeMillis();
     }
 
     private String invokePlatformProvider(AIProvider provider, String prompt, User user) throws Exception {
