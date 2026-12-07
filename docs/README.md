@@ -271,13 +271,13 @@ lingua_optima/
 │   │   │   ├── EncryptionService.java       — AES-256-GCM authenticated encryption
 │   │   │   ├── LeaderboardService.java      — Privacy-preserving intra-group leaderboard
 │   │   │   └── ai/
-│   │   │       ├── AIBrokerService.java     — OpenRouter default + Groq/Gemini fallback chain & isolated BYOK routing
+│   │   │       ├── AIBrokerService.java     — Gemini default + Groq/OpenRouter fallback chain & isolated BYOK routing
 │   │   │       ├── AIProvider.java          — Provider interface: complete(prompt) → String, isConfigured()
 │   │   │       ├── AbstractOpenAICompatibleProvider.java — Shared OpenAI chat-completions base (7 providers)
-│   │   │       ├── OpenRouterProvider.java  — OpenRouter default (`nvidia/nemotron-3.5-lightning:free`)
+│   │   │       ├── OpenRouterProvider.java  — OpenRouter multi-model hub (`nvidia/nemotron-3.5-lightning:free`)
 │   │   │       ├── ZaiProvider.java         — Z.ai GLM-5 (BYOK & system fallback)
 │   │   │       ├── GroqProvider.java        — Llama 3.3 70B / Llama 4 (fallback & BYOK)
-│   │   │       ├── GeminiProvider.java      — Gemini Flash / Pro (fallback & BYOK)
+│   │   │       ├── GeminiProvider.java      — Google Gemini Flash / Pro (platform default & BYOK)
 │   │   │       ├── OpenAIProvider.java      — GPT-6 / GPT-5 / o4-mini (BYOK)
 │   │   │       ├── AnthropicProvider.java   — Claude 5.x / Sonnet 4.6 (BYOK)
 │   │   │       ├── DeepSeekProvider.java    — DeepSeek V4.1 / Pro (BYOK, no geo-block)
@@ -631,7 +631,7 @@ erDiagram
 | `/terms` | TermsOfService | Public | Terms of Service (Academic integrity, educator rights, fair use quotas) |
 | `/help` | HelpCenter | Public | Help Center & FAQ with searchable knowledge base and interactive accordions |
 | `/student` | Dashboard | STUDENT | Student dashboard with Learning Modules & Practice Modes grid |
-| `/student/generate` | GenerateTask | STUDENT | Self-service AI task generator (A1–C2, 9 AI providers + Platform OpenRouter) |
+| `/student/generate` | GenerateTask | STUDENT | Self-service AI task generator (A1–C2, 9 AI providers + Platform Gemini) |
 | `/student/task/:taskId` | TaskView | STUDENT | Interactive task completion view |
 | `/student/session/:assignmentId?` | AdaptiveSession | STUDENT | Computerized Adaptive Test (CAT) runner & Diagnostic Hub |
 | `/student/ocr` | OcrSubmit | STUDENT | Handwritten homework photo upload (Zero-Retention RAM OCR) |
@@ -718,9 +718,9 @@ flowchart TD
 
 | Task | Primary Provider | Free-Tier Strategy | Fallback Chain |
 |---|---|---|---|
-| Task Generation & Evaluation | **OpenRouter** (`nvidia/nemotron-3.5-lightning:free`, honoring `preferredModel` if set on OpenRouter) | Platform free-tier routing | → Groq → Gemini → queue |
+| Task Generation & Evaluation | **Google Gemini** (`gemini-3.5-flash`, honoring `preferredModel` if set on Gemini) | Platform free-tier routing | → Groq → OpenRouter → queue |
 | Homework OCR | Tesseract (`tess4j`, local in-memory Zero-Retention) | Unlimited local execution | `OcrException` → HTTP 422 |
-| User's Own Key (BYOK & Live Model Selector) | **9 Providers + Live Vendor Model Sync (`/models/:provider`)**:<br/>• OpenRouter (`nvidia/nemotron-3.5-lightning:free` & catalog)<br/>• Z.ai GLM-5 (`glm-5`)<br/>• Google Gemini (`gemini-3.8-flash`, `gemini-3.8-live-extended-thinking`, `gemini-3.7-flash`, `gemini-3.6-flash`)<br/>• OpenAI (`gpt-6-astra`, `gpt-6.1-sol`, `gpt-6-luna`, `gpt-5.6-sol`, `o4-mini`)<br/>• Anthropic (`claude-fable-5-1`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`)<br/>• DeepSeek (`deepseek-flash` V4.1, `deepseek-v4-pro` - no geo-block)<br/>• Alibaba Qwen (`qwen3.8-max`, `qwen3.8-flash`, `qwen3.8-27b` - no geo-block)<br/>• Moonshot Kimi (`kimi-k3`, `kimi-k2.7-code` - no geo-block)<br/>• Groq (`qwen/qwen3.8-27b`, `openai/gpt-oss-120b`, `llama-4-maverick`) | Per user's plan | Key failure → HTTP 402 |
+| User's Own Key (BYOK & Live Model Selector) | **9 Providers + Live Vendor Model Sync (`/models/:provider`)**:<br/>• OpenRouter (`nvidia/nemotron-3.5-lightning:free` & catalog)<br/>• Z.ai GLM-5 (`glm-5`)<br/>• Google Gemini (`gemini-3.5-flash`, `gemini-3.8-flash`, `gemini-flash-latest`)<br/>• OpenAI (`gpt-6-astra`, `gpt-6.1-sol`, `gpt-6-luna`, `gpt-5.6-sol`, `o4-mini`)<br/>• Anthropic (`claude-fable-5-1`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`)<br/>• DeepSeek (`deepseek-flash` V4.1, `deepseek-v4-pro` - no geo-block)<br/>• Alibaba Qwen (`qwen3.8-max`, `qwen3.8-flash`, `qwen3.8-27b` - no geo-block)<br/>• Moonshot Kimi (`kimi-k3`, `kimi-k2.7-code` - no geo-block)<br/>• Groq (`qwen/qwen3.8-27b`, `openai/gpt-oss-120b`, `llama-4-maverick`) | Per user's plan | Key failure → HTTP 402 |
 
 > **Cloudflare Edge AI Proxy & Live Model Sync**: To bypass regional IP restrictions and keep model lists up to date with official vendor documentation, outgoing AI requests and model catalog lookups (`/models/:provider`) route through our Cloudflare Worker (`https://ai-proxy.mybsu.online`, `cloudflare-proxy/worker.js`) covering Western providers as well as Z.ai (`/zai/*`). Chinese providers (DeepSeek, Qwen, Kimi) also work directly without geo-restrictions.
 
@@ -733,11 +733,11 @@ flowchart TD
     USER_PROV -->|OK| DONE["Result Returned"]
     USER_PROV -->|Error| ERR402["402: Check API Key"]
 
-    OWN -->|No / Platform OpenRouter| P1["1. OpenRouter (Default)"]
+    OWN -->|No / Platform Gemini| P1["1. Google Gemini (Default)"]
     P1 -->|OK| DONE
     P1 -->|Error| P2["2. Groq"]
     P2 -->|OK| DONE
-    P2 -->|Error| P3["3. Gemini"]
+    P2 -->|Error| P3["3. OpenRouter"]
     P3 -->|OK| DONE
     P3 -->|Fail| QUEUE["503 / Queued"]
 ```

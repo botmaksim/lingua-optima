@@ -98,6 +98,7 @@ services:
       - GROQ_BASE_URL=${GROQ_BASE_URL:-https://ai-proxy.mybsu.online/groq/openai/v1}
       - GEMINI_API_KEY=${GEMINI_API_KEY}
       - GEMINI_BASE_URL=${GEMINI_BASE_URL:-https://ai-proxy.mybsu.online/gemini}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash}
       - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://ai-proxy.mybsu.online/openai/v1}
       - ANTHROPIC_BASE_URL=${ANTHROPIC_BASE_URL:-https://ai-proxy.mybsu.online/anthropic/v1}
       - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
@@ -250,11 +251,11 @@ Complete reference table of all environment variables used across the system:
 | `JWT_SECRET` | Secret key used for signing and verifying JWT tokens |
 | `GOOGLE_CLIENT_ID` | OAuth 2.0 Client ID from Google Cloud Console used to verify the `aud` claim in Google ID tokens |
 | `GOOGLE_CLIENT_SECRET` | OAuth 2.0 Client Secret from Google Cloud Console |
-| `OPENROUTER_API_KEY` / `OPENROUTER_BASE_URL` | Primary platform default OpenRouter key and endpoint (`nvidia/nemotron-3.5-lightning:free`) |
-| `GROQ_API_KEY` | API key for Groq (Llama 3.3 70B & Llama 4 LLM) |
+| `OPENROUTER_API_KEY` / `OPENROUTER_BASE_URL` | Fallback OpenRouter multi-model hub API key and endpoint (`nvidia/nemotron-3.5-lightning:free`) |
+| `GROQ_API_KEY` | System fallback API key for Groq (Llama 3.3 70B & Llama 4 LLM) |
 | `GROQ_BASE_URL` | Groq API base URL or Cloudflare Edge reverse-proxy endpoint (`https://ai-proxy.mybsu.online/groq/openai/v1`) |
-| `GEMINI_API_KEY` | API key for Google Gemini 2.5 / 3.0 Flash & Pro |
-| `GEMINI_BASE_URL` | Gemini API base URL or Cloudflare Edge reverse-proxy endpoint |
+| `GEMINI_API_KEY` | Primary platform default API key for Google Gemini (`gemini-3.5-flash`) |
+| `GEMINI_BASE_URL` / `GEMINI_MODEL` | Gemini API base URL (or Cloudflare Edge proxy) and default model override |
 | `OPENAI_BASE_URL` | OpenAI API base URL or Cloudflare Edge reverse-proxy endpoint |
 | `ANTHROPIC_BASE_URL` | Anthropic API base URL or Cloudflare Edge reverse-proxy endpoint |
 | `DEEPSEEK_API_KEY` / `DEEPSEEK_BASE_URL` | DeepSeek V3.2 / R1 API key and base URL (`https://api.deepseek.com`) |

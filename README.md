@@ -70,10 +70,9 @@ Featuring AI-driven task generation, essay grading aligned with IELTS/CEFR rubri
                                            ┌────────────────────────────────────────┴────────┐
                                            ▼                                                 ▼
                               [ Global / Proxy Providers ]                          [ Chinese Providers ]
-                              OpenRouter (Default Free Tier)                        DeepSeek V4.1 / Pro
-                              Gemini 3.8 Flash / Thinking                           Alibaba Qwen 3.8 Max
-                              Groq Qwen 27B / Llama 4                               Z.ai GLM-5
-                              OpenAI GPT-6 / Claude 5.1                             Moonshot Kimi K3
+                              Gemini 3.5 Flash (Default Tier)                       DeepSeek V4.1 / Pro
+                              Groq Qwen 27B / Llama 4 (Fallback)                    Alibaba Qwen 3.8 Max
+                              OpenRouter / OpenAI / Claude                          Z.ai GLM-5 / Kimi K3
 ```
 
 ---
@@ -104,7 +103,7 @@ Featuring AI-driven task generation, essay grading aligned with IELTS/CEFR rubri
 - Multi-photo attachment support (up to 5 images, aggregate 25 MB limit).
 
 ### 5. Multi-Provider BYOK & Cloudflare Edge AI Proxy
-- **Unified Routing**: Out-of-the-box support for **9 leading AI providers** (`OpenRouter` platform default, `Z.ai` GLM-5, `Groq`, `Gemini`, `OpenAI`, `Anthropic`, `DeepSeek`, `Qwen`, `Kimi`) over a shared OpenAI-compatible abstraction (`AbstractOpenAICompatibleProvider`) with live model catalog synchronization (`https://ai-proxy.mybsu.online`).
+- **Unified Routing**: Out-of-the-box support for **9 leading AI providers** (`Google Gemini` platform default, `Groq`, `OpenRouter`, `Z.ai` GLM-5, `OpenAI`, `Anthropic`, `DeepSeek`, `Qwen`, `Kimi`) over a shared OpenAI-compatible abstraction (`AbstractOpenAICompatibleProvider`) with live model catalog synchronization (`https://ai-proxy.mybsu.online`).
 - **AES-256-GCM BYOK Encryption**: User-supplied API keys are encrypted at rest with random 12-byte initialization vectors and 128-bit authentication tags.
 - **Automatic Fallback Chain**: System-level fallback gracefully reroutes failed inference requests to secondary providers before queuing.
 
@@ -265,7 +264,7 @@ docker compose up --build -d
 ### 2. Local Backend Testing & JaCoCo Verification
 ```bash
 cd backend
-# Runs 484 unit and slice tests, verifies >=99% instructions and >=99% line coverage
+# Runs 483 unit and slice tests, verifies >=99% instructions and >=99% line coverage
 ./gradlew test jacocoTestCoverageVerification
 ```
 
@@ -311,9 +310,10 @@ The system loads environment settings from `.env` in the repository root:
 | `SMTP_PORT` | SMTP port | `587` |
 | `SMTP_USER` | Gmail address for sending verification emails | *Configured in `.env` (blank default)* |
 | `SMTP_PASS` | Gmail App Password (16 characters) | *Configured in `.env` (blank default)* |
-| `OPENROUTER_API_KEY` | Primary platform default OpenRouter API key (`nvidia/nemotron-3.5-lightning:free`) | *OpenRouter Key* |
+| `GEMINI_API_KEY` | Primary platform default Google Gemini API key (`gemini-3.5-flash`) | *Google AI Studio Key* |
+| `GEMINI_MODEL` | Default Gemini model override | `gemini-3.5-flash` |
 | `GROQ_API_KEY` | System fallback Groq API key | *Groq Console Key* |
-| `GEMINI_API_KEY` | System fallback Google Gemini API key | *Google AI Studio Key* |
+| `OPENROUTER_API_KEY` | Secondary fallback OpenRouter API key | *OpenRouter Key* |
 | `ZAI_API_KEY` | Optional system Z.ai GLM-5 API key | *Z.ai API Key* |
 
 ---
@@ -333,7 +333,7 @@ lingua_optima/
 ├── backend/                       # Spring Boot 3 + Java 21 REST API
 │   ├── src/main/java/             # Controllers, Services, Repositories, Domain, Config
 │   ├── src/main/resources/        # application.yml, logback-spring.xml, Flyway migrations, pronunciation_packs.json
-│   └── src/test/java/             # 484 unit & slice tests, 99.5% lines | 99.0% instructions
+│   └── src/test/java/             # 483 unit & slice tests, 99.5% lines | 99.0% instructions
 ├── frontend/                      # React 18 + TypeScript + Vite PWA (Route-based Code Splitting)
 │   ├── src/components/            # Student, Teacher, Auth, and Common UI components
 │   ├── src/pages/                 # Landing, Dashboards, Privacy Policy, Terms, Help Center
