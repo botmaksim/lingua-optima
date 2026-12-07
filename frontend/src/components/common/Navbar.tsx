@@ -207,14 +207,14 @@ export const Navbar: React.FC = () => {
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200">
       <OfflineBanner />
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between gap-2 h-16">
           <div className="flex items-center min-w-0 sm:space-x-6">
-            <Link to={user ? (isTeacher ? '/teacher' : '/student') : '/'} className="flex items-center gap-2 shrink-0">
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-primary flex items-center justify-center text-white font-black text-base sm:text-lg shadow-md shadow-indigo-100 shrink-0">
+            <Link to={user ? (isTeacher ? '/teacher' : '/student') : '/'} className="flex items-center gap-1.5 min-[390px]:gap-2 min-w-0 shrink">
+              <div className="w-7 h-7 min-[390px]:w-8 min-[390px]:h-8 sm:w-9 sm:h-9 rounded-lg min-[390px]:rounded-xl bg-primary flex items-center justify-center text-white font-black text-sm min-[390px]:text-base sm:text-lg shadow-md shadow-indigo-100 shrink-0">
                 LO
               </div>
-              <span className="font-bold text-[15px] sm:text-lg text-slate-900 tracking-tight whitespace-nowrap">
+              <span className="font-bold text-[13px] min-[390px]:text-[15px] sm:text-lg text-slate-900 tracking-tight whitespace-nowrap truncate">
                 Lingua Optima
               </span>
             </Link>
@@ -511,17 +511,17 @@ export const Navbar: React.FC = () => {
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+            <div className="flex items-center gap-1 min-[390px]:gap-1.5 sm:gap-3 shrink-0">
               <TranslatorDropdown />
               <Link
                 to="/login"
-                className="text-xs sm:text-sm font-semibold text-slate-700 hover:text-primary transition px-2 sm:px-3 py-1.5 sm:py-2 whitespace-nowrap"
+                className="text-xs sm:text-sm font-semibold text-slate-700 hover:text-primary transition px-1.5 min-[390px]:px-2 sm:px-3 py-1.5 sm:py-2 whitespace-nowrap"
               >
                 Sign In
               </Link>
               <Link
                 to="/login?register=true"
-                className="text-xs sm:text-sm font-semibold text-white bg-primary hover:bg-primary-hover px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl transition shadow-sm whitespace-nowrap"
+                className="text-xs sm:text-sm font-semibold text-white bg-primary hover:bg-primary-hover px-2 min-[390px]:px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl transition shadow-sm whitespace-nowrap"
               >
                 Get Started
               </Link>

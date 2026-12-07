@@ -2543,7 +2543,10 @@ describe('TaskView True/False Justification & AI Evaluation Payload', () => {
     expect(popoverPanel?.className).toContain('sm:absolute');
     expect(popoverPanel?.className).toContain('sm:right-0');
 
-    expect(screen.getByText('Lingua Optima').className).toContain('whitespace-nowrap');
+    const brandEl = screen.getByText('Lingua Optima');
+    expect(brandEl.className).toContain('whitespace-nowrap');
+    expect(brandEl.className).toContain('truncate');
+    expect(brandEl.closest('a')?.className).toContain('min-w-0');
 
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => {

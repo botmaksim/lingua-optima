@@ -203,7 +203,7 @@ export const TranslatorDropdown: React.FC = () => {
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition shadow-sm ${
+        className={`flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition shadow-sm ${
           activeEngine !== 'none'
             ? 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100 ring-2 ring-emerald-200'
             : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
