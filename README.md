@@ -138,7 +138,7 @@ Featuring AI-driven task generation, essay grading aligned with IELTS/CEFR rubri
 - **Contextual Clarity**: Topic selectors, grammar rules, and target vocabulary appear exclusively for grammar exercises; reading passages expose only text length, paragraphs, and question distributions; speaking configurations focus purely on acoustic sounds, duration, and pronunciation packs.
 - **Unified Controls**: AI engine selection, cohort assignment, and CEFR level are maintained as clean top-level controls with zero field duplication.
 
-### 10. Quick Practice Mode (Быстрый режим)
+### 10. Quick Practice Mode
 - **1-Click Generation**: Streamlined mode requiring only CEFR level, practice format (Surprise Mix, Grammar Quiz, Reading Article, Speaking Drill), and topic.
 - **Surprise Topic Shuffle**: Instant randomized topic shuffle (`🎲`) across the CEFR curriculum catalog or direct custom topic entry.
 - **Automatic Parameter Balancing**: Difficulty tier, question counts, narrative paragraphs, and real-world domain contexts are automatically balanced behind the scenes with Eco Mode enabled by default.
@@ -157,12 +157,12 @@ Lingua Optima structures all learning and assessment around four foundational pi
 ### 13. Card Focus Mode & Hotkey Navigation
 - **Distraction-Free Step-by-Step Solving**: Switch seamlessly between Classic List and Step-by-Step Card Focus Mode in `TaskView.tsx`.
 - **Keyboard Hotkeys**: Select options instantly with keys `1`–`4`, navigate cards with `ArrowLeft` and `ArrowRight`, and advance via `Enter`.
-- **Instant Feedback (`Мгновенная проверка`)**: Optional self-practice mode immediately validates selections with emerald/rose borders, checkmark/cross status icons, and underlying grammar rule insights. Selecting an option locks choices for that question to prevent trial-and-error guessing.
+- **Instant Feedback**: Optional self-practice mode immediately validates selections with emerald/rose borders, checkmark/cross status icons, and underlying grammar rule insights. Selecting an option locks choices for that question to prevent trial-and-error guessing.
 
 ### 14. Academic Integrity & Anti-Cheating Architecture
 - **Server-Side Answer & Grammar Redaction**: In teacher-assigned homework, `correctAnswer` and `grammarRule` fields are strictly redacted from the API response payload until the student completes and submits their attempt.
-- **Hidden Instant Feedback**: The instant feedback toggle (`Мгновенная проверка`) is automatically disabled and hidden for teacher-assigned tasks.
-- **Locked Sentence Explainer & Vocabulary Hints**: Contextual AI sentence breakdown (`💡 Пояснить`) and vocabulary analysis drawers are locked on teacher homework until submission.
+- **Hidden Instant Feedback**: The instant feedback toggle is automatically disabled and hidden for teacher-assigned tasks.
+- **Locked Sentence Explainer & Vocabulary Hints**: Contextual AI sentence breakdown (`Explain`) and vocabulary analysis drawers are locked on teacher homework until submission.
 - **Speaking Model Audio Lock**: The model audio preview for speaking exercises is locked until the student has recorded and submitted their speech attempt.
 
 ### 15. Speaking & Pronunciation with Natural Audio Pauses

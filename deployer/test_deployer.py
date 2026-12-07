@@ -71,7 +71,7 @@ class TestDeployerServer(unittest.TestCase):
         content = resp.read().decode("utf-8")
         # Should now have access to main dashboard
         self.assertIn("Lingua Optima", content)
-        self.assertIn("Запустить Redeploy", content)
+        self.assertIn("Trigger Redeploy", content)
 
         # Check cookies
         cookies = [c.name for c in cj]

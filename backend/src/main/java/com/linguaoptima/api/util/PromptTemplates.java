@@ -152,7 +152,7 @@ public final class PromptTemplates {
 
         if ("OPEN_BRACKETS".equalsIgnoreCase(taskType)) {
             return """
-                Generate an English grammar exercise for opening brackets ('раскрытие скобок') based on the following parameters:
+                Generate an English grammar exercise for opening brackets (verb conjugation and tense transformation) based on the following parameters:
                 - CEFR Level: %s
                 - Grammar Topic: %s
                 - Domain/Context: %s
@@ -161,7 +161,7 @@ public final class PromptTemplates {
                 - Number of Questions: %d%s
 
                 CRITICAL REQUIREMENTS:
-                1. This is an OPEN BRACKETS exercise ('раскрытие скобок').
+                1. This is an OPEN BRACKETS exercise (bracketed verb/phrase transformation).
                 2. For each question, provide a sentence containing a base-form verb or root phrase in parentheses (e.g. '(visit)', '(not / see)', '(already / leave)', '(be)'), followed by a blank or gap (e.g. '_________').
                 3. CRITICAL: Do NOT provide multiple-choice options. The student must write/type the correct conjugated or transformed form of the word in brackets. The "options" array MUST be empty [].
                 4. The "correctAnswer" field must contain ONLY the correct form of the word in brackets (e.g. 'used to visit' or 'had already left' or acceptable alternatives separated by ' / ').
@@ -840,8 +840,8 @@ public final class PromptTemplates {
             Explain the following English sentence for a language learner at CEFR level %s:
             Sentence: "%s"%s
 
-            Provide:
-            1. A natural Russian translation of the sentence in this context.
+            Provide ALL fields strictly in clear, learner-friendly English:
+            1. A clear plain-English paraphrase preserving the exact contextual meaning.
             2. Grammatical structure breakdown (tense, voice, clauses, syntax).
             3. Key vocabulary or idioms with concise definitions.
             4. Clear pedagogical explanation and practical usage tip.
@@ -849,10 +849,10 @@ public final class PromptTemplates {
             Return ONLY a valid JSON object with the following structure:
             {
               "originalSentence": "%s",
-              "translation": "Естественный перевод предложения на русский язык",
-              "grammarBreakdown": "Краткий разбор грамматических конструкций (время, залог, структуры)",
-              "keyVocabulary": ["слово / идиома — значение и контекст"],
-              "explanation": "Понятное методическое объяснение смысла и правил употребления"
+              "translation": "Plain-English paraphrase and contextual meaning",
+              "grammarBreakdown": "Concise grammatical breakdown (tense, voice, clause structure)",
+              "keyVocabulary": ["word / idiom - definition and contextual nuance"],
+              "explanation": "Clear pedagogical explanation of meaning and grammar usage rules"
             }
             """.formatted(level, safeSentence, ctxStr, safeSentence);
     }

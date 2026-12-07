@@ -477,24 +477,24 @@ export const TaskView: React.FC = () => {
         return;
       }
 
-      // 8. AI Grammar & Vocabulary Sentence Explainer: 'e' / 'E' (or 'у' / 'У' in Russian layout)
-      if (keyLower === 'e' || keyLower === 'у') {
+      // 8. AI Grammar & Vocabulary Sentence Explainer: 'e' / 'E' (layout-independent KeyE)
+      if (keyLower === 'e' || e.code === 'KeyE') {
         e.preventDefault();
         if (isExplanationLocked) return;
         handleExplainSentence(currentQ.questionText);
         return;
       }
 
-      // 9. Instant Feedback toggle: 'f' / 'F' (or 'а' / 'А' in Russian layout)
-      if (viewMode === 'CARDS' && (keyLower === 'f' || keyLower === 'а')) {
+      // 9. Instant Feedback toggle: 'f' / 'F' (layout-independent KeyF)
+      if (viewMode === 'CARDS' && (keyLower === 'f' || e.code === 'KeyF')) {
         e.preventDefault();
         if (isTeacherTask) return;
         setInstantFeedback((prev) => !prev);
         return;
       }
 
-      // 10. View mode toggle: 'v' / 'V' (or 'м' / 'М' in Russian layout)
-      if (task?.type !== 'SPEAKING' && (keyLower === 'v' || keyLower === 'м')) {
+      // 10. View mode toggle: 'v' / 'V' (layout-independent KeyV)
+      if (task?.type !== 'SPEAKING' && (keyLower === 'v' || e.code === 'KeyV')) {
         e.preventDefault();
         setViewMode((prev) => (prev === 'CARDS' ? 'LIST' : 'CARDS'));
         return;
@@ -505,15 +505,15 @@ export const TaskView: React.FC = () => {
         const isTF = isTrueFalseQuestion(currentQ);
 
         if (isTF) {
-          // True: '1', 't', 'е'
-          if (e.key === '1' || keyLower === 't' || keyLower === 'е') {
+          // True: '1', 't', or physical KeyT
+          if (e.key === '1' || keyLower === 't' || e.code === 'KeyT') {
             e.preventDefault();
             const trueOpt = currentQ.options.find((o) => o.toLowerCase() === 'true') || currentQ.options[0];
             handleSelectAnswer(currentQ.id, trueOpt);
             return;
           }
-          // False: '2', 'f', 'а'
-          if (e.key === '2' || keyLower === 'f' || keyLower === 'а') {
+          // False: '2', 'f', or physical KeyF
+          if (e.key === '2' || keyLower === 'f' || e.code === 'KeyF') {
             e.preventDefault();
             const falseOpt = currentQ.options.find((o) => o.toLowerCase() === 'false') || currentQ.options[1];
             handleSelectAnswer(currentQ.id, falseOpt);
@@ -529,21 +529,23 @@ export const TaskView: React.FC = () => {
           return;
         }
 
-        // Letter keys A, B, C, D, E and Russian keyboard equivalents
+        // Letter keys A, B, C, D, E (plus physical KeyA..KeyE for non-Latin layouts)
         const letterMap: Record<string, number> = {
           a: 0,
-          ф: 0,
           b: 1,
-          и: 1,
           c: 2,
-          с: 2,
           d: 3,
-          в: 3,
           e: 4,
-          у: 4,
         };
-        if (keyLower in letterMap) {
-          const optIdx = letterMap[keyLower];
+        const codeMap: Record<string, number> = {
+          KeyA: 0,
+          KeyB: 1,
+          KeyC: 2,
+          KeyD: 3,
+          KeyE: 4,
+        };
+        if (keyLower in letterMap || e.code in codeMap) {
+          const optIdx = keyLower in letterMap ? letterMap[keyLower] : codeMap[e.code];
           if (optIdx < currentQ.options.length) {
             e.preventDefault();
             handleSelectAnswer(currentQ.id, currentQ.options[optIdx]);
@@ -1619,7 +1621,7 @@ export const TaskView: React.FC = () => {
               <div className="space-y-4 animate-in fade-in duration-200">
                 <div className="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-100 space-y-1">
                   <span className="text-[10px] uppercase font-bold text-primary block tracking-wider">
-                    Russian Translation
+                    Plain-English Meaning & Context
                   </span>
                   <p className="text-sm font-semibold text-slate-900 leading-relaxed">
                     {explanationData.translation}

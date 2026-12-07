@@ -752,15 +752,14 @@ export function parseSituationContent(text: string): ParsedSituation {
       lower.startsWith('sample response:') ||
       lower.startsWith('model response:') ||
       lower.startsWith('model answer:') ||
-      lower.startsWith('sample answer:') ||
-      lower.startsWith('пример ответа:')
+      lower.startsWith('sample answer:')
     ) {
       currentSection = 'SAMPLE';
-      const inlineText = line.replace(/^(?:sample response|model response|model answer|sample answer|пример ответа):/i, '').trim();
+      const inlineText = line.replace(/^(?:sample response|model response|model answer|sample answer):/i, '').trim();
       if (inlineText) sampleLines.push(inlineText);
-    } else if (lower.includes('talking point') || lower.includes('key point') || lower.includes('опорные пункт')) {
+    } else if (lower.includes('talking point') || lower.includes('key point')) {
       currentSection = 'POINTS';
-    } else if (lower.includes('useful expression') || lower.includes('useful phrase') || lower.includes('полезные фраз')) {
+    } else if (lower.includes('useful expression') || lower.includes('useful phrase')) {
       currentSection = 'EXPRESSIONS';
     } else if (currentSection === 'POINTS') {
       const cleanLine = line.replace(/^[-•*–—\d.]+\s*/, '').trim();

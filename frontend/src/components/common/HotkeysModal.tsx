@@ -60,7 +60,7 @@ export const HotkeysModal: React.FC<HotkeysModalProps> = ({ isOpen, onClose }) =
         },
         {
           keys: ['A', 'B', 'C', 'D'],
-          description: 'Select option by letter (also supports RU layout: Ф, И, С, В)',
+          description: 'Select option by letter (supports layout-independent keys)',
         },
         {
           keys: ['T', 'F'],

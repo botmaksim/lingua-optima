@@ -1968,10 +1968,10 @@ class TaskServiceTest {
         String aiJson = """
             {
               "originalSentence": "If I had known, I would have told you.",
-              "translation": "Если бы я знал, я бы сказал тебе.",
+              "translation": "Had I been aware earlier, I would have shared it with you.",
               "grammarBreakdown": "Third Conditional (If + Past Perfect, would + have + V3)",
-              "keyVocabulary": ["known — узнал", "told — рассказал"],
-              "explanation": "Нереальное условие в прошлом."
+              "keyVocabulary": ["known - was aware", "told - informed"],
+              "explanation": "Unreal hypothetical condition in the past."
             }
             """;
 
@@ -1986,10 +1986,10 @@ class TaskServiceTest {
 
         assertNotNull(res);
         assertEquals("If I had known, I would have told you.", res.getOriginalSentence());
-        assertEquals("Если бы я знал, я бы сказал тебе.", res.getTranslation());
+        assertEquals("Had I been aware earlier, I would have shared it with you.", res.getTranslation());
         assertTrue(res.getGrammarBreakdown().contains("Third Conditional"));
         assertEquals(2, res.getKeyVocabulary().size());
-        assertEquals("Нереальное условие в прошлом.", res.getExplanation());
+        assertEquals("Unreal hypothetical condition in the past.", res.getExplanation());
     }
 
     @Test
@@ -2040,10 +2040,10 @@ class TaskServiceTest {
         String aiJson = """
             {
               "originalSentence": "He lives in London.",
-              "translation": "Он живет в Лондоне.",
+              "translation": "London is where he resides.",
               "grammarBreakdown": "Present Simple, 3rd person singular",
-              "keyVocabulary": ["lives — живет"],
-              "explanation": "Окончание -s в 3-м лице."
+              "keyVocabulary": ["lives - resides"],
+              "explanation": "Uses -s ending for 3rd person singular."
             }
             """;
         when(aiBrokerService.generateTaskContent(anyString(), eq(studentUser))).thenReturn(aiJson);

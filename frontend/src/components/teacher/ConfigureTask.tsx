@@ -1030,10 +1030,10 @@ export const ConfigureTask: React.FC = () => {
         } else {
           handlePreview();
         }
-      } else if ((e.ctrlKey || e.metaKey) && (e.key === 'p' || e.key === 'з')) {
+      } else if ((e.ctrlKey || e.metaKey) && (e.key === 'p' || e.code === 'KeyP')) {
         e.preventDefault();
         handlePreview();
-      } else if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'ы')) {
+      } else if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.code === 'KeyS')) {
         e.preventDefault();
         if (editingTaskId) {
           handleUpdateTask();

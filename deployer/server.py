@@ -454,13 +454,13 @@ HTML_PAGE = """<!DOCTYPE html>
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
           <span class="text-slate-300" id="indicator-text">Idle</span>
         </div>
-        <button onclick="refreshAll()" class="p-2 text-slate-400 hover:text-white bg-slate-800/50 hover:bg-slate-800 rounded-lg border border-slate-700/50 transition" title="Обновить">
+        <button onclick="refreshAll()" class="p-2 text-slate-400 hover:text-white bg-slate-800/50 hover:bg-slate-800 rounded-lg border border-slate-700/50 transition" title="Refresh">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
           </svg>
         </button>
         <button onclick="logout()" class="px-3 py-1.5 text-xs text-slate-400 hover:text-rose-400 bg-slate-800/50 hover:bg-rose-500/10 rounded-lg border border-slate-700/50 hover:border-rose-500/30 transition">
-          Выйти
+          Sign Out
         </button>
       </div>
     </div>
@@ -476,29 +476,29 @@ HTML_PAGE = """<!DOCTYPE html>
       <div class="bg-slate-900/60 border border-slate-800 rounded-2xl p-5 backdrop-blur flex flex-col justify-between">
         <div class="flex items-start justify-between">
           <div>
-            <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Версия Git</div>
+            <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Git Revision</div>
             <div class="mt-2 flex items-center space-x-2">
               <span id="git-hash" class="font-mono text-base font-bold text-indigo-400 bg-indigo-950/60 px-2 py-0.5 rounded border border-indigo-500/30">------</span>
               <span id="git-branch" class="text-xs font-mono text-slate-400 bg-slate-800 px-2 py-0.5 rounded">main</span>
             </div>
           </div>
           <div id="pending-badge" class="hidden text-xs font-mono px-2 py-1 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30">
-            Есть новые коммиты
+            New commits available
           </div>
         </div>
         <div class="mt-3">
-          <div id="git-message" class="text-sm font-medium text-slate-200 line-clamp-2">Загрузка информации о коммите...</div>
+          <div id="git-message" class="text-sm font-medium text-slate-200 line-clamp-2">Loading commit details...</div>
           <div id="git-author" class="text-xs text-slate-400 font-mono mt-1">...</div>
         </div>
       </div>
 
       <!-- Resource Card -->
       <div class="bg-slate-900/60 border border-slate-800 rounded-2xl p-5 backdrop-blur flex flex-col justify-between">
-        <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Ресурсы Сервера</div>
+        <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Server Resources</div>
         <div class="space-y-3 mt-2">
           <div>
             <div class="flex justify-between text-xs font-mono mb-1">
-              <span class="text-slate-400">ОЗУ</span>
+              <span class="text-slate-400">RAM</span>
               <span id="ram-text" class="text-slate-300">-- / --</span>
             </div>
             <div class="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
@@ -507,7 +507,7 @@ HTML_PAGE = """<!DOCTYPE html>
           </div>
           <div>
             <div class="flex justify-between text-xs font-mono mb-1">
-              <span class="text-slate-400">Диск</span>
+              <span class="text-slate-400">Disk</span>
               <span id="disk-text" class="text-slate-300">-- / --</span>
             </div>
             <div class="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
@@ -521,15 +521,15 @@ HTML_PAGE = """<!DOCTYPE html>
       <!-- Deploy Trigger Card -->
       <div class="bg-slate-900/60 border border-slate-800 rounded-2xl p-5 backdrop-blur flex flex-col justify-between">
         <div>
-          <div class="text-xs font-semibold text-slate-300 uppercase tracking-wider">Управление деплоем</div>
-          <p class="text-xs text-slate-400 mt-1">Стянуть свежий код из origin/main и безопасно пересобрать Docker-контейнеры.</p>
+          <div class="text-xs font-semibold text-slate-300 uppercase tracking-wider">Deployment Control</div>
+          <p class="text-xs text-slate-400 mt-1">Pull latest code from origin/main and safely rebuild Docker containers.</p>
         </div>
         <div class="pt-4">
           <button id="btn-deploy" onclick="triggerDeploy()" class="w-full py-3 px-4 rounded-xl font-bold text-sm text-white bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] transition shadow-xs flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
             </svg>
-            <span id="btn-deploy-text">Запустить Redeploy</span>
+            <span id="btn-deploy-text">Trigger Redeploy</span>
           </button>
         </div>
       </div>
@@ -540,7 +540,7 @@ HTML_PAGE = """<!DOCTYPE html>
     <div class="bg-slate-900/60 border border-slate-800 rounded-2xl p-5 backdrop-blur">
       <div class="flex items-center justify-between mb-4">
         <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center space-x-2">
-          <span>Статус контейнеров</span>
+          <span>Container Status</span>
           <span id="containers-count" class="px-2 py-0.5 rounded-full bg-slate-800 text-[10px] text-slate-300 font-mono">0</span>
         </h2>
         <span class="text-xs text-slate-400 font-mono">docker-compose.yml</span>
@@ -562,11 +562,11 @@ HTML_PAGE = """<!DOCTYPE html>
             <span class="w-3 h-3 rounded-full bg-emerald-500/80 inline-block"></span>
           </div>
           <button id="tab-btn-build" onclick="switchTab('build')" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-white transition flex items-center space-x-2">
-            <span>Логи сборки</span>
+            <span>Build Logs</span>
             <span id="build-status-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
           </button>
           <button id="tab-btn-docker" onclick="switchTab('docker')" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white hover:bg-slate-800/50 transition flex items-center space-x-2">
-            <span>Логи сервисов</span>
+            <span>Service Logs</span>
           </button>
         </div>
 
@@ -582,11 +582,11 @@ HTML_PAGE = """<!DOCTYPE html>
               <option value="adminer">adminer</option>
             </select>
             <select id="select-tail" onchange="fetchDockerLogs()" class="bg-slate-800 text-slate-200 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono focus:outline-none">
-              <option value="100">100 строк</option>
-              <option value="300" selected>300 строк</option>
-              <option value="1000">1000 строк</option>
+              <option value="100">100 lines</option>
+              <option value="300" selected>300 lines</option>
+              <option value="1000">1000 lines</option>
             </select>
-            <button onclick="restartSelectedService()" class="px-2.5 py-1 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 border border-amber-500/30 rounded-lg text-xs transition font-mono flex items-center space-x-1" title="Перезагрузить контейнер">
+            <button onclick="restartSelectedService()" class="px-2.5 py-1 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 border border-amber-500/30 rounded-lg text-xs transition font-mono flex items-center space-x-1" title="Restart container">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
               <span>Restart</span>
             </button>
@@ -594,12 +594,12 @@ HTML_PAGE = """<!DOCTYPE html>
 
           <label class="flex items-center space-x-1.5 text-slate-400 cursor-pointer">
             <input type="checkbox" id="chk-autoscroll" checked class="rounded bg-slate-800 border-slate-700 text-brand-600 focus:ring-0">
-            <span>Автопрокрутка</span>
+            <span>Auto-scroll</span>
           </label>
-          <button onclick="copyTerminalText()" class="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded transition" title="Скопировать логи">
+          <button onclick="copyTerminalText()" class="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded transition" title="Copy logs">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
           </button>
-          <button onclick="clearTerminal()" class="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded transition" title="Очистить экран">
+          <button onclick="clearTerminal()" class="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded transition" title="Clear terminal">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
           </button>
         </div>
@@ -608,13 +608,13 @@ HTML_PAGE = """<!DOCTYPE html>
       <!-- Terminal Body -->
       <div id="terminal-container" class="p-4 font-mono text-xs leading-relaxed overflow-y-auto h-[480px] bg-[#070b14] text-slate-300">
         <div id="terminal-content">
-          <div class="text-slate-500">// Терминал готов к работе. Нажмите «Запустить Redeploy» или выберите логи сервиса.</div>
+          <div class="text-slate-500">// Terminal ready. Click "Trigger Redeploy" or select a service log stream.</div>
         </div>
       </div>
 
       <!-- Terminal Footer -->
       <div class="border-t border-slate-800/80 px-4 py-2 bg-slate-900/60 flex items-center justify-between text-[11px] font-mono text-slate-400">
-        <div id="term-status-left">Готов к деплою</div>
+        <div id="term-status-left">Ready to deploy</div>
         <div id="term-status-right">lingua-optima production</div>
       </div>
 
@@ -711,7 +711,7 @@ HTML_PAGE = """<!DOCTYPE html>
     function copyTerminalText() {
       const text = document.getElementById('terminal-content').innerText;
       navigator.clipboard.writeText(text).then(() => {
-        alert('Логи скопированы в буфер обмена!');
+        alert('Logs copied to clipboard!');
       });
     }
 
@@ -734,7 +734,7 @@ HTML_PAGE = """<!DOCTYPE html>
         const pendingBadge = document.getElementById('pending-badge');
         if (data.git.pending_commits > 0) {
           pendingBadge.classList.remove('hidden');
-          pendingBadge.innerText = `+${data.git.pending_commits} новых коммитов в main`;
+          pendingBadge.innerText = `+${data.git.pending_commits} pending commits in main`;
         } else {
           pendingBadge.classList.add('hidden');
         }
@@ -782,19 +782,19 @@ HTML_PAGE = """<!DOCTYPE html>
 
       if (running) {
         btn.disabled = true;
-        btnText.innerText = 'Идет деплой...';
+        btnText.innerText = 'Deploying...';
         indicator.innerText = 'Building...';
         indicator.className = 'text-amber-400';
         dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
-        document.getElementById('term-status-left').innerText = 'Выполняется сборка и деплой...';
+        document.getElementById('term-status-left').innerText = 'Build and deploy in progress...';
       } else {
         btn.disabled = false;
-        btnText.innerText = 'Запустить Redeploy';
+        btnText.innerText = 'Trigger Redeploy';
         indicator.innerText = 'Idle';
         indicator.className = 'text-slate-300';
         dot.className = deployInfo && deployInfo.last_status === 'success' ? 'w-2 h-2 rounded-full bg-emerald-400' : (deployInfo && deployInfo.last_status === 'failed' ? 'w-2 h-2 rounded-full bg-rose-400' : 'w-2 h-2 rounded-full bg-slate-500');
         if (deployInfo && deployInfo.last_duration) {
-          document.getElementById('term-status-left').innerText = `Последний деплой: ${deployInfo.last_status.toUpperCase()} (${deployInfo.last_duration}s)`;
+          document.getElementById('term-status-left').innerText = `Last deploy: ${deployInfo.last_status.toUpperCase()} (${deployInfo.last_duration}s)`;
         }
       }
     }
@@ -825,7 +825,7 @@ HTML_PAGE = """<!DOCTYPE html>
     // Trigger deployment
     async function triggerDeploy() {
       if (isDeploying) return;
-      if (!confirm('Вы уверены, что хотите запустить пересборку и деплой Lingua Optima?')) return;
+      if (!confirm('Are you sure you want to rebuild and deploy Lingua Optima?')) return;
 
       switchTab('build');
       clearTerminal();
@@ -835,11 +835,11 @@ HTML_PAGE = """<!DOCTYPE html>
         const res = await fetch('/api/deploy', { method: 'POST' });
         const data = await res.json();
         if (!res.ok) {
-          alert('Ошибка запуска: ' + (data.error || 'Unknown'));
+          alert('Failed to start deploy: ' + (data.error || 'Unknown'));
           setDeployState(false);
         }
       } catch (err) {
-        alert('Сетевая ошибка: ' + err.message);
+        alert('Network error: ' + err.message);
         setDeployState(false);
       }
     }
@@ -850,7 +850,7 @@ HTML_PAGE = """<!DOCTYPE html>
       const service = document.getElementById('select-service').value;
       const tail = document.getElementById('select-tail').value;
       clearTerminal();
-      document.getElementById('term-status-left').innerText = `Просмотр логов: ${service} · ${tail} строк...`;
+      document.getElementById('term-status-left').innerText = `Viewing logs: ${service} · ${tail} lines...`;
 
       try {
         const res = await fetch(`/api/logs?service=${encodeURIComponent(service)}&tail=${tail}`);
@@ -859,7 +859,7 @@ HTML_PAGE = """<!DOCTYPE html>
           data.logs.forEach(line => appendTerminal({ text: line }));
         }
       } catch (err) {
-        appendTerminal({ type: 'error', text: 'Ошибка получения логов: ' + err.message });
+        appendTerminal({ type: 'error', text: 'Failed to load logs: ' + err.message });
       }
     }
 
@@ -869,7 +869,7 @@ HTML_PAGE = """<!DOCTYPE html>
 
     async function restartSelectedService() {
       const service = document.getElementById('select-service').value;
-      if (!confirm(`Перезагрузить контейнер ${service}?`)) return;
+      if (!confirm(`Restart container ${service}?`)) return;
 
       appendTerminal({ type: 'cmd', text: `$ docker compose restart ${service}` });
       try {
@@ -880,14 +880,14 @@ HTML_PAGE = """<!DOCTYPE html>
         });
         const data = await res.json();
         if (res.ok) {
-          appendTerminal({ type: 'done', text: 'Контейнер ' + service + ' успешно перезагружен' });
+          appendTerminal({ type: 'done', text: 'Container ' + service + ' restarted successfully' });
           setTimeout(fetchDockerLogs, 1500);
           refreshAll();
         } else {
-          appendTerminal({ type: 'error', text: 'Ошибка перезагрузки: ' + data.error });
+          appendTerminal({ type: 'error', text: 'Restart error: ' + data.error });
         }
       } catch (err) {
-        appendTerminal({ type: 'error', text: 'Ошибка: ' + err.message });
+        appendTerminal({ type: 'error', text: 'Error: ' + err.message });
       }
     }
 
@@ -906,7 +906,7 @@ HTML_PAGE = """<!DOCTYPE html>
 """
 
 LOGIN_PAGE = """<!DOCTYPE html>
-<html lang="ru" class="dark">
+<html lang="en" class="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -924,16 +924,16 @@ LOGIN_PAGE = """<!DOCTYPE html>
         </svg>
       </div>
       <h1 class="text-xl font-bold text-white tracking-tight">Lingua Optima Deploy Control</h1>
-      <p class="text-xs text-slate-400">Введите пароль доступа для управления сервером tvbox</p>
+      <p class="text-xs text-slate-400">Enter your access secret to manage the tvbox host</p>
     </div>
 
     <form method="POST" action="/api/login" class="mt-6 space-y-4">
       <div>
-        <label class="block text-xs font-mono text-slate-400 mb-1.5">Access Key / Ключ доступа</label>
+        <label class="block text-xs font-mono text-slate-400 mb-1.5">Access Key</label>
         <input type="password" name="secret" required autofocus placeholder="••••••••••••" class="w-full bg-[#070b14] border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition font-mono">
       </div>
       <button type="submit" class="w-full py-2.5 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] transition shadow-xs">
-        Войти в панель
+        Sign In to Dashboard
       </button>
     </form>
     <div class="mt-6 text-center text-[11px] text-slate-400 font-mono">

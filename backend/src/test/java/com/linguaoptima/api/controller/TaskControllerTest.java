@@ -187,10 +187,10 @@ class TaskControllerTest {
         com.linguaoptima.api.dto.response.ExplainSentenceResponse resp =
             com.linguaoptima.api.dto.response.ExplainSentenceResponse.builder()
                 .originalSentence("The passive voice was used.")
-                .translation("Пассивный залог был использован.")
+                .translation("Someone made use of the passive grammatical voice.")
                 .grammarBreakdown("Past Simple Passive")
-                .keyVocabulary(List.of("used — использованный"))
-                .explanation("Страдательный залог.")
+                .keyVocabulary(List.of("used - employed or utilized"))
+                .explanation("Passive voice highlights the action rather than the doer.")
                 .build();
 
         when(taskService.explainSentence(req, user)).thenReturn(resp);

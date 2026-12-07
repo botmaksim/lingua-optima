@@ -87,7 +87,7 @@ class PromptTemplatesTest {
         String openBracketsPrompt = PromptTemplates.buildTaskGenerationPrompt(
             "B1", "Conditionals", "Everyday Life", "OPEN_BRACKETS", "MEDIUM", 5
         );
-        assertTrue(openBracketsPrompt.contains("раскрытие скобок"));
+        assertTrue(openBracketsPrompt.contains("bracketed verb/phrase transformation"));
         assertTrue(openBracketsPrompt.contains("OPEN_BRACKETS"));
         assertTrue(openBracketsPrompt.contains("options\" array MUST be empty []"));
 

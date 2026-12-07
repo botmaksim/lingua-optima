@@ -1358,9 +1358,9 @@ public class TaskService {
         try {
             JsonNode root = objectMapper.readTree(rawJson);
             String orig = root.path("originalSentence").asText(request.getSentence());
-            String translation = root.path("translation").asText("Перевод недоступен");
-            String grammar = root.path("grammarBreakdown").asText("Базовая грамматическая структура");
-            String explanation = root.path("explanation").asText("Пояснение к предложению");
+            String translation = root.path("translation").asText("Plain-English paraphrase unavailable");
+            String grammar = root.path("grammarBreakdown").asText("Core grammatical structure");
+            String explanation = root.path("explanation").asText("Sentence structure explanation");
             List<String> vocab = new ArrayList<>();
             if (root.path("keyVocabulary").isArray()) {
                 root.path("keyVocabulary").forEach(v -> vocab.add(v.asText()));
@@ -1377,10 +1377,10 @@ public class TaskService {
             log.warn("Failed to parse sentence explanation AI JSON: {}. Using fallback.", e.getMessage());
             return ExplainSentenceResponse.builder()
                 .originalSentence(request.getSentence())
-                .translation("Перевод в контексте предложения")
-                .grammarBreakdown("Грамматический строй предложения")
+                .translation("Contextual meaning of the sentence")
+                .grammarBreakdown("Clause and tense structure breakdown")
                 .keyVocabulary(Collections.emptyList())
-                .explanation("Обратите внимание на структуру и взаимосвязь членов предложения.")
+                .explanation("Examine how the core verb phrase connects with the subject and modifiers.")
                 .build();
         }
     }

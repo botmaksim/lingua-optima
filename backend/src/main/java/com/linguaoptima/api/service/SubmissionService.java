@@ -1086,17 +1086,17 @@ public class SubmissionService {
             .toLowerCase()
             .trim();
 
-        // 2. Transliterate common Cyrillic confusable homoglyphs to Latin equivalents
-        cleaned = cleaned.replace('а', 'a')
-            .replace('с', 'c')
-            .replace('е', 'e')
-            .replace('о', 'o')
-            .replace('р', 'p')
-            .replace('х', 'x')
-            .replace('у', 'y')
-            .replace('і', 'i')
-            .replace('ј', 'j')
-            .replace('ѕ', 's');
+        // 2. Transliterate common Cyrillic confusable homoglyphs to Latin equivalents via Unicode escapes
+        cleaned = cleaned.replace('\u0430', 'a')
+            .replace('\u0441', 'c')
+            .replace('\u0435', 'e')
+            .replace('\u043E', 'o')
+            .replace('\u0440', 'p')
+            .replace('\u0445', 'x')
+            .replace('\u0443', 'y')
+            .replace('\u0456', 'i')
+            .replace('\u0458', 'j')
+            .replace('\u0455', 's');
 
         // 3. Strip question numbers like Q1: or 1. or Option letters A) or B.
         cleaned = cleaned.replaceAll("^(?:q\\d+[:.)\\-\\s]+|\\d+[:.)\\-\\s]+|[a-da-d][:.)\\-\\s]+)", "");

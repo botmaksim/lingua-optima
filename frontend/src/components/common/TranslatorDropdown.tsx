@@ -19,7 +19,7 @@ interface LanguageOption {
 }
 
 const SUPPORTED_LANGUAGES: LanguageOption[] = [
-  { code: 'ru', name: 'Russian (Русский)', badge: 'RU' },
+  { code: 'ru', name: 'Russian', badge: 'RU' },
   { code: 'es', name: 'Spanish (Español)', badge: 'ES' },
   { code: 'de', name: 'German (Deutsch)', badge: 'DE' },
   { code: 'fr', name: 'French (Français)', badge: 'FR' },
@@ -273,7 +273,7 @@ export const TranslatorDropdown: React.FC = () => {
                 >
                   <span className="flex items-center gap-1.5">
                     <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-mono text-[9px] font-bold">RU</span>
-                    <span>Russian (Русский)</span>
+                    <span>Russian</span>
                   </span>
                   {activeEngine === 'google' && currentLang === 'ru' ? (
                     <Check className="w-3.5 h-3.5 text-blue-600" />
