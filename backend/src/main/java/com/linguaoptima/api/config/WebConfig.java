@@ -38,9 +38,12 @@ public class WebConfig {
      */
     @Bean
     public RestTemplate restTemplate() {
-        org.springframework.http.client.SimpleClientHttpRequestFactory factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(java.time.Duration.ofSeconds(15));
-        factory.setReadTimeout(java.time.Duration.ofSeconds(75));
+        java.net.http.HttpClient httpClient = java.net.http.HttpClient.newBuilder()
+            .connectTimeout(java.time.Duration.ofSeconds(10))
+            .build();
+        org.springframework.http.client.JdkClientHttpRequestFactory factory =
+            new org.springframework.http.client.JdkClientHttpRequestFactory(httpClient);
+        factory.setReadTimeout(java.time.Duration.ofSeconds(35));
         return new RestTemplate(factory);
     }
 

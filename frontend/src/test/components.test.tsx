@@ -2401,7 +2401,7 @@ describe('TaskView True/False Justification & AI Evaluation Payload', () => {
     expect(submittedText).toContain('Q1: False | Correction: In fact, solar energy grew by 35% in 2025.');
   });
 
-  it('keeps Platform Gemini active when BYOK keys exist unless BYOK mode is chosen, and allows switching between multiple BYOK keys', async () => {
+  it('keeps Platform OpenRouter active when BYOK keys exist unless BYOK mode is chosen, and allows switching between multiple BYOK keys', async () => {
     vi.spyOn(apiKeyApi, 'getKeys').mockResolvedValue([
       { id: 'k1', provider: 'GROQ', modelName: 'qwen/qwen3.8-27b', maskedKey: 'gsk_***1' },
       { id: 'k2', provider: 'ZAI', modelName: 'glm-5', maskedKey: 'zai_***2' },
@@ -2430,7 +2430,7 @@ describe('TaskView True/False Justification & AI Evaluation Payload', () => {
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
-      expect(genSpy).toHaveBeenCalledWith(expect.objectContaining({ provider: 'GEMINI', modelName: 'gemini-3.5-flash' }));
+      expect(genSpy).toHaveBeenCalledWith(expect.objectContaining({ provider: 'OPENROUTER' }));
     });
 
     unmount();

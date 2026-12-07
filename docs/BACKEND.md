@@ -186,13 +186,13 @@ backend/
 │   │   ├── EncryptionService.java     — encrypt(AES-256-GCM), decrypt(). Key from env variable.
 │   │   ├── LeaderboardService.java    — getGroupLeaderboard(groupId) — queries submissions within group for current week, returns ranked list
 │   │   └── ai/
-│   │       ├── AIBrokerService.java    — generateTaskContent(), scoreEssay(), checkGrammar() via unified executeAiCall(). Platform default Gemini (`gemini-3.5-flash`, honoring user preferredModel) with Groq/OpenRouter fallback; BYOK exact-provider isolation.
+│   │       ├── AIBrokerService.java    — generateTaskContent(), scoreEssay(), checkGrammar() via unified executeAiCall(). Platform default OpenRouter (`nvidia/nemotron-3.5-lightning:free`, 25s retry guard) with Groq/Gemini fallback; BYOK exact-provider isolation.
 │   │       ├── AIProvider.java        — Interface: complete(prompt) → String, isConfigured(), getProviderName()
-│   │       ├── AbstractOpenAICompatibleProvider.java — Shared OpenAI-compatible HTTP/JSON/auth base for 7 providers
-│   │       ├── OpenRouterProvider.java — OpenRouter multi-model hub (fallback & BYOK, per-request model override)
+│   │       ├── AbstractOpenAICompatibleProvider.java — Shared OpenAI-compatible HTTP/JSON/auth/blank-content-guard base for 7 providers
+│   │       ├── OpenRouterProvider.java — Platform default hub with reasoning minimization (`effort: "none"`), `google/gemma-4-26b-a4b-it:free` fallback & per-request model override
 │   │       ├── ZaiProvider.java        — Z.ai GLM-5 OpenAI-compatible implementation
 │   │       ├── GroqProvider.java       — Implements OpenAI-compatible REST client for Groq API (fallback & BYOK)
-│   │       ├── GeminiProvider.java     — Platform default REST client for Google Gemini (`gemini-3.5-flash` & model override)
+│   │       ├── GeminiProvider.java     — Secondary fallback & BYOK REST client for Google Gemini (`gemini-3.5-flash` & model override)
 │   │       ├── OpenAIProvider.java     — OpenAI GPT-6 / o4-mini BYOK provider
 │   │       ├── AnthropicProvider.java  — Anthropic Claude 5.x REST client (BYOK)
 │   │       ├── DeepSeekProvider.java   — DeepSeek V4.1 Flash / V4 Pro BYOK provider

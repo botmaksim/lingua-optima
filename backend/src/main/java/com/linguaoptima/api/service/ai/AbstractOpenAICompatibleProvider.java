@@ -88,6 +88,15 @@ public abstract class AbstractOpenAICompatibleProvider implements AIProvider {
     }
 
     /**
+     * @brief Hook allowing subclasses to customize extra top-level JSON fields on request payloads.
+     * @param body Mutable request payload map.
+     * @param effectiveModel Target model identifier for this request.
+     */
+    protected void customizeBody(Map<String, Object> body, String effectiveModel) {
+        // Default no-op
+    }
+
+    /**
      * @brief Executes a chat completion using the provider's configured default model.
      * @param prompt Input user prompt.
      * @return Extracted assistant text content.
@@ -132,6 +141,7 @@ public abstract class AbstractOpenAICompatibleProvider implements AIProvider {
         if (temperature != null) {
             body.put("temperature", temperature);
         }
+        customizeBody(body, effectiveModel);
 
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
         ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.POST, entity, String.class);
@@ -146,10 +156,11 @@ public abstract class AbstractOpenAICompatibleProvider implements AIProvider {
                 throw new RuntimeException(getProviderName() + " API returned no choices");
             }
             JsonNode content = choices.get(0).path("message").path("content");
-            if (content.isMissingNode() || content.isNull()) {
+            String text = content.asText("");
+            if (content.isMissingNode() || content.isNull() || text.isBlank()) {
                 throw new RuntimeException(getProviderName() + " API returned empty message content");
             }
-            return content.asText();
+            return text;
         }
 
         throw new RuntimeException(getProviderName() + " API returned status: " + response.getStatusCode());

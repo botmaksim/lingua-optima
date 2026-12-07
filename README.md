@@ -70,9 +70,9 @@ Featuring AI-driven task generation, essay grading aligned with IELTS/CEFR rubri
                                            ┌────────────────────────────────────────┴────────┐
                                            ▼                                                 ▼
                               [ Global / Proxy Providers ]                          [ Chinese Providers ]
-                              Gemini 3.5 Flash (Default Tier)                       DeepSeek V4.1 / Pro
-                              Groq Qwen 27B / Llama 4 (Fallback)                    Alibaba Qwen 3.8 Max
-                              OpenRouter / OpenAI / Claude                          Z.ai GLM-5 / Kimi K3
+                              OpenRouter Free Models (Default Tier)                 DeepSeek V4.1 / Pro
+                              Groq Qwen 27B / Gemini (Fallback)                     Alibaba Qwen 3.8 Max
+                              OpenAI / Anthropic Claude                             Z.ai GLM-5 / Kimi K3
 ```
 
 ---
@@ -103,7 +103,7 @@ Featuring AI-driven task generation, essay grading aligned with IELTS/CEFR rubri
 - Multi-photo attachment support (up to 5 images, aggregate 25 MB limit).
 
 ### 5. Multi-Provider BYOK & Cloudflare Edge AI Proxy
-- **Unified Routing**: Out-of-the-box support for **9 leading AI providers** (`Google Gemini` platform default, `Groq`, `OpenRouter`, `Z.ai` GLM-5, `OpenAI`, `Anthropic`, `DeepSeek`, `Qwen`, `Kimi`) over a shared OpenAI-compatible abstraction (`AbstractOpenAICompatibleProvider`) with live model catalog synchronization (`https://ai-proxy.mybsu.online`).
+- **Unified Routing**: Out-of-the-box support for **9 leading AI providers** (`OpenRouter` platform default with reasoning minimization, `Groq`, `Google Gemini`, `Z.ai` GLM-5, `OpenAI`, `Anthropic`, `DeepSeek`, `Qwen`, `Kimi`) over a shared OpenAI-compatible abstraction (`AbstractOpenAICompatibleProvider`) with live model catalog synchronization (`https://ai-proxy.mybsu.online`).
 - **AES-256-GCM BYOK Encryption**: User-supplied API keys are encrypted at rest with random 12-byte initialization vectors and 128-bit authentication tags.
 - **Automatic Fallback Chain**: System-level fallback gracefully reroutes failed inference requests to secondary providers before queuing.
 
@@ -310,10 +310,10 @@ The system loads environment settings from `.env` in the repository root:
 | `SMTP_PORT` | SMTP port | `587` |
 | `SMTP_USER` | Gmail address for sending verification emails | *Configured in `.env` (blank default)* |
 | `SMTP_PASS` | Gmail App Password (16 characters) | *Configured in `.env` (blank default)* |
-| `GEMINI_API_KEY` | Primary platform default Google Gemini API key (`gemini-3.5-flash`) | *Google AI Studio Key* |
-| `GEMINI_MODEL` | Default Gemini model override | `gemini-3.5-flash` |
+| `OPENROUTER_API_KEY` | Primary platform default OpenRouter API key (`nvidia/nemotron-3.5-lightning:free`) | *OpenRouter Key* |
 | `GROQ_API_KEY` | System fallback Groq API key | *Groq Console Key* |
-| `OPENROUTER_API_KEY` | Secondary fallback OpenRouter API key | *OpenRouter Key* |
+| `GEMINI_API_KEY` | Secondary fallback Google Gemini API key (`gemini-3.5-flash`) | *Google AI Studio Key* |
+| `GEMINI_MODEL` | Default Gemini model override | `gemini-3.5-flash` |
 | `ZAI_API_KEY` | Optional system Z.ai GLM-5 API key | *Z.ai API Key* |
 
 ---

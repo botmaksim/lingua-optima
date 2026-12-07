@@ -251,10 +251,10 @@ Complete reference table of all environment variables used across the system:
 | `JWT_SECRET` | Secret key used for signing and verifying JWT tokens |
 | `GOOGLE_CLIENT_ID` | OAuth 2.0 Client ID from Google Cloud Console used to verify the `aud` claim in Google ID tokens |
 | `GOOGLE_CLIENT_SECRET` | OAuth 2.0 Client Secret from Google Cloud Console |
-| `OPENROUTER_API_KEY` / `OPENROUTER_BASE_URL` | Fallback OpenRouter multi-model hub API key and endpoint (`nvidia/nemotron-3.5-lightning:free`) |
+| `OPENROUTER_API_KEY` / `OPENROUTER_BASE_URL` | Primary platform default OpenRouter multi-model hub API key and endpoint (`nvidia/nemotron-3.5-lightning:free` with `google/gemma-4-26b-a4b-it:free` fallback) |
 | `GROQ_API_KEY` | System fallback API key for Groq (Llama 3.3 70B & Llama 4 LLM) |
 | `GROQ_BASE_URL` | Groq API base URL or Cloudflare Edge reverse-proxy endpoint (`https://ai-proxy.mybsu.online/groq/openai/v1`) |
-| `GEMINI_API_KEY` | Primary platform default API key for Google Gemini (`gemini-3.5-flash`) |
+| `GEMINI_API_KEY` | Secondary fallback API key for Google Gemini (`gemini-3.5-flash`) |
 | `GEMINI_BASE_URL` / `GEMINI_MODEL` | Gemini API base URL (or Cloudflare Edge proxy) and default model override |
 | `OPENAI_BASE_URL` | OpenAI API base URL or Cloudflare Edge reverse-proxy endpoint |
 | `ANTHROPIC_BASE_URL` | Anthropic API base URL or Cloudflare Edge reverse-proxy endpoint |

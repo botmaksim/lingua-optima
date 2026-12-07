@@ -182,12 +182,12 @@ Sample Response:
 });
 
 describe('aiModels catalog utilities', () => {
-  it('identifies Gemini as the only default free cloud provider', () => {
-    expect(isSystemFreeProvider('GEMINI')).toBe(true);
-    expect(isSystemFreeProvider('OPENROUTER')).toBe(false);
+  it('identifies OpenRouter as the only default free cloud provider', () => {
+    expect(isSystemFreeProvider('OPENROUTER')).toBe(true);
+    expect(isSystemFreeProvider('GEMINI')).toBe(false);
     expect(isSystemFreeProvider('ZAI')).toBe(false);
     expect(isSystemFreeProvider('GROQ')).toBe(false);
-    expect(getDefaultModelForProvider('GEMINI')).toBe('gemini-3.5-flash');
+    expect(getDefaultModelForProvider('OPENROUTER')).toContain('nvidia/nemotron');
   });
 
   it('falls back to curated catalog when live proxy fetch fails', async () => {

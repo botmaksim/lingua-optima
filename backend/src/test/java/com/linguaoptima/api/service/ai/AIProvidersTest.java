@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpEntity;
@@ -16,8 +17,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestTemplate;
 
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -420,6 +426,10 @@ class AIProvidersTest {
             .thenReturn(new ResponseEntity<>("{\"choices\":[{\"message\":{}}]}", HttpStatus.OK));
         assertThrows(RuntimeException.class, () -> openRouter.complete("prompt"));
 
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+            .thenReturn(new ResponseEntity<>("{\"choices\":[{\"message\":{\"content\":\"   \"}}]}", HttpStatus.OK));
+        assertThrows(RuntimeException.class, () -> openRouter.complete("prompt"));
+
         AnthropicProvider blankAnthropic = new AnthropicProvider("   ", restTemplate, objectMapper);
         assertThrows(IllegalStateException.class, () -> blankAnthropic.complete("prompt"));
         AnthropicProvider anthropic = new AnthropicProvider("valid-claude-key", restTemplate, objectMapper);
@@ -431,6 +441,71 @@ class AIProvidersTest {
         when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
             .thenReturn(new ResponseEntity<>("{\"candidates\":[]}", HttpStatus.OK));
         assertThrows(RuntimeException.class, () -> gemini.complete("prompt"));
+    }
+
+    /**
+     * @brief Verifies OpenRouter reasoning minimization payload, free-model cascade fallback, and auth short-circuiting.
+     */
+    @Test
+    void testOpenRouterReasoningMinimizationAndFallback() throws Exception {
+        OpenRouterProvider openRouter = new OpenRouterProvider(
+            "or-key",
+            "https://openrouter.ai/api/v1",
+            "nvidia/nemotron-3.5-lightning:free",
+            restTemplate,
+            objectMapper
+        );
+
+        String okJson = "{\"choices\":[{\"message\":{\"content\":\"Fast OpenRouter JSON\"}}]}";
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+            .thenThrow(new RuntimeException("503 upstream timeout"))
+            .thenReturn(new ResponseEntity<>(okJson, HttpStatus.OK));
+
+        String cascaded = openRouter.complete("prompt");
+        assertEquals("Fast OpenRouter JSON", cascaded);
+
+        ArgumentCaptor<HttpEntity> entityCaptor = ArgumentCaptor.forClass(HttpEntity.class);
+        verify(restTemplate, times(2)).exchange(anyString(), eq(HttpMethod.POST), entityCaptor.capture(), eq(String.class));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> firstBody = (Map<String, Object>) entityCaptor.getAllValues().get(0).getBody();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> secondBody = (Map<String, Object>) entityCaptor.getAllValues().get(1).getBody();
+        assertEquals("nvidia/nemotron-3.5-lightning:free", firstBody.get("model"));
+        assertEquals(Map.of("effort", "none", "exclude", true), firstBody.get("reasoning"));
+        assertEquals(4096, firstBody.get("max_tokens"));
+        assertEquals("google/gemma-4-26b-a4b-it:free", secondBody.get("model"));
+
+        reset(restTemplate);
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+            .thenThrow(new RuntimeException("400 Unsupported reasoning effort"))
+            .thenReturn(new ResponseEntity<>(okJson, HttpStatus.OK));
+        assertEquals("Fast OpenRouter JSON", openRouter.complete("prompt", "openrouter/free"));
+
+        reset(restTemplate);
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+            .thenThrow(new RuntimeException("400 Invalid effort parameter"))
+            .thenThrow(new RuntimeException("502 Bad Gateway"))
+            .thenReturn(new ResponseEntity<>(okJson, HttpStatus.OK));
+        assertEquals("Fast OpenRouter JSON", openRouter.complete("prompt"));
+
+        reset(restTemplate);
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+            .thenReturn(new ResponseEntity<>(okJson, HttpStatus.OK));
+        assertEquals("Fast OpenRouter JSON", openRouter.complete("prompt", "deepseek/deepseek-r1:free"));
+        ArgumentCaptor<HttpEntity> reasoningCaptor = ArgumentCaptor.forClass(HttpEntity.class);
+        verify(restTemplate).exchange(anyString(), eq(HttpMethod.POST), reasoningCaptor.capture(), eq(String.class));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> r1Body = (Map<String, Object>) reasoningCaptor.getValue().getBody();
+        assertNull(r1Body.get("reasoning"));
+
+        reset(restTemplate);
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+            .thenThrow(new RuntimeException("401 Unauthorized"));
+        assertThrows(RuntimeException.class, () -> openRouter.complete("prompt", "openai/gpt-4.1"));
+        verify(restTemplate, times(1)).exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class));
+
+        OpenRouterProvider emptyKey = new OpenRouterProvider("", "https://openrouter.ai/api/v1", "openai/gpt-4.1", restTemplate, objectMapper);
+        assertThrows(IllegalStateException.class, () -> emptyKey.complete("prompt"));
     }
 }
 

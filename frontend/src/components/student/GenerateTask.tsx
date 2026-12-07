@@ -62,7 +62,7 @@ export const GenerateTask: React.FC = () => {
   // Mode switcher: Quick Practice (1-click) vs Detailed Studio
   const [generationMode, setGenerationMode] = useState<'QUICK' | 'DETAILED'>('QUICK');
 
-  // AI Engine mode: Platform default (Gemini) vs User custom BYOK key
+  // AI Engine mode: Platform default (OpenRouter) vs User custom BYOK key
   const [aiEngineMode, setAiEngineMode] = useState<'PLATFORM' | 'BYOK'>('PLATFORM');
 
   const [catalog, setCatalog] = useState<TopicsCatalogResponse | null>(null);
@@ -74,8 +74,8 @@ export const GenerateTask: React.FC = () => {
   const [taskType, setTaskType] = useState<TaskType>('MCQ');
   const [difficulty, setDifficulty] = useState<DifficultyLevel>('MEDIUM');
   const [numberOfQuestions, setNumberOfQuestions] = useState<number>(5);
-  const [provider, setProvider] = useState<AIProviderType>('GEMINI');
-  const [modelName, setModelName] = useState<string>(getDefaultModelForProvider('GEMINI'));
+  const [provider, setProvider] = useState<AIProviderType>('OPENROUTER');
+  const [modelName, setModelName] = useState<string>(getDefaultModelForProvider('OPENROUTER'));
   const [savedKeys, setSavedKeys] = useState<ApiKeyItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -135,7 +135,7 @@ export const GenerateTask: React.FC = () => {
       .then((data) => setSavedVocabSets(data || []))
       .catch((err) => console.warn('Could not load saved vocabulary:', err));
 
-    // Load user API keys (keep platform Gemini as initial engine unless BYOK mode is chosen)
+    // Load user API keys (keep platform OpenRouter as initial engine unless BYOK mode is chosen)
     apiKeyApi
       .getKeys()
       .then((keys) => {
@@ -223,8 +223,13 @@ export const GenerateTask: React.FC = () => {
         setConcurrentConflict(true);
       } else if (err.response?.status === 402 || err.response?.status === 429) {
         openUpgradeWall(err.response?.data?.message);
+      } else if (err.response?.status === 524 || err.response?.status === 504 || err.code === 'ERR_NETWORK') {
+        setError('AI generation timed out at the proxy. Check My Units shortly or retry.');
       } else {
-        setError(err.response?.data?.message || 'Failed to generate task. Please try again.');
+        setError(
+          (typeof err.response?.data?.message === 'string' && err.response.data.message) ||
+            'Failed to generate task. Please try again.'
+        );
       }
     } finally {
       setIsLoading(false);
@@ -312,8 +317,13 @@ export const GenerateTask: React.FC = () => {
         setConcurrentConflict(true);
       } else if (err.response?.status === 402 || err.response?.status === 429) {
         openUpgradeWall(err.response?.data?.message);
+      } else if (err.response?.status === 524 || err.response?.status === 504 || err.code === 'ERR_NETWORK') {
+        setError('AI generation timed out at the proxy. Check My Units shortly or retry.');
       } else {
-        setError(err.response?.data?.message || 'Failed to generate task. Please try again.');
+        setError(
+          (typeof err.response?.data?.message === 'string' && err.response.data.message) ||
+            'Failed to generate task. Please try again.'
+        );
       }
     } finally {
       setIsLoading(false);
@@ -615,8 +625,8 @@ export const GenerateTask: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setAiEngineMode('PLATFORM');
-                    setProvider('GEMINI');
-                    setModelName(getDefaultModelForProvider('GEMINI'));
+                    setProvider('OPENROUTER');
+                    setModelName(getDefaultModelForProvider('OPENROUTER'));
                   }}
                   className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition ${
                     aiEngineMode === 'PLATFORM'
@@ -625,7 +635,7 @@ export const GenerateTask: React.FC = () => {
                   }`}
                 >
                   <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                  <span>Platform AI (Gemini)</span>
+                  <span>Platform AI (OpenRouter Free)</span>
                 </button>
                 <button
                   type="button"
@@ -655,8 +665,8 @@ export const GenerateTask: React.FC = () => {
                     <Cpu className="w-4 h-4" />
                   </div>
                   <div>
-                    <span className="text-xs font-bold text-slate-800">Google Gemini (Gemini 3.5 Flash)</span>
-                    <span className="text-[11px] text-slate-500 block">Fast, balanced platform AI included out-of-the-box in your tier</span>
+                    <span className="text-xs font-bold text-slate-800">OpenRouter (Nvidia Nemotron 3.5 Lightning Free)</span>
+                    <span className="text-[11px] text-slate-500 block">Fast platform AI with reasoning-off acceleration &amp; Gemma 4 free fallback</span>
                   </div>
                 </div>
                 <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 rounded-full">

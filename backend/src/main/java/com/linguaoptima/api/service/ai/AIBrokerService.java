@@ -143,7 +143,7 @@ public class AIBrokerService {
     }
 
     /**
-     * @brief Evaluates and grades student essay using Gemini (fallback Groq/OpenRouter), without caching.
+     * @brief Evaluates and grades student essay using OpenRouter (fallback Groq/Gemini), without caching.
      * @param prompt Essay evaluation rubric prompt.
      * @param user Authenticated student.
      * @return AI evaluation JSON string.
@@ -153,7 +153,7 @@ public class AIBrokerService {
     }
 
     /**
-     * @brief Checks and scores grammar exercises using Gemini (fallback Groq/OpenRouter).
+     * @brief Checks and scores grammar exercises using OpenRouter (fallback Groq/Gemini).
      * @param prompt Grammar evaluation prompt.
      * @param user Authenticated student.
      * @return AI evaluation JSON string.
@@ -163,7 +163,7 @@ public class AIBrokerService {
     }
 
     /**
-     * @brief Shared execution pipeline applying rate limits, BYOK routing, and Gemini-default platform fallback.
+     * @brief Shared execution pipeline applying rate limits, BYOK routing, and OpenRouter-first platform fallback.
      * @param prompt Prompt sent to the LLM.
      * @param user Authenticated user (nullable).
      * @param taskType Logical operation tag for failure queue persistence.
@@ -183,18 +183,15 @@ public class AIBrokerService {
     }
 
     /**
-     * @brief Resolves default primary AI provider prioritizing Gemini (if configured), then Groq/OpenRouter.
+     * @brief Resolves default primary AI provider prioritizing OpenRouter (if configured), then Groq/Gemini.
      * @return Primary AIProvider instance.
      */
     private AIProvider resolvePrimaryProvider() {
-        if (geminiProvider != null && geminiProvider.isConfigured()) {
-            return geminiProvider;
+        if (openRouterProvider != null && openRouterProvider.isConfigured()) {
+            return openRouterProvider;
         }
         if (groqProvider != null && groqProvider.isConfigured()) {
             return groqProvider;
-        }
-        if (openRouterProvider != null && openRouterProvider.isConfigured()) {
-            return openRouterProvider;
         }
         return geminiProvider != null ? geminiProvider : groqProvider;
     }
@@ -208,16 +205,13 @@ public class AIBrokerService {
         if (primary != groqProvider && groqProvider != null && groqProvider.isConfigured()) {
             return groqProvider;
         }
-        if (primary != openRouterProvider && openRouterProvider != null && openRouterProvider.isConfigured()) {
-            return openRouterProvider;
-        }
         if (primary != geminiProvider && geminiProvider != null && geminiProvider.isConfigured()) {
             return geminiProvider;
         }
-        if (primary != groqProvider && groqProvider != null) {
-            return groqProvider;
+        if (primary != openRouterProvider && openRouterProvider != null && openRouterProvider.isConfigured()) {
+            return openRouterProvider;
         }
-        return (primary != openRouterProvider) ? openRouterProvider : geminiProvider;
+        return (primary != groqProvider && groqProvider != null) ? groqProvider : geminiProvider;
     }
 
     /**
@@ -258,6 +252,7 @@ public class AIBrokerService {
             queueFailedTask(prompt, user, taskType);
             throw new AIServiceException("AI service temporarily unavailable. Your request has been queued.");
         }
+        long attemptStartMs = System.currentTimeMillis();
         try {
             log.info("Attempting primary AI provider: {}", primary.getProviderName());
             return invokePlatformProvider(primary, prompt, user);
@@ -271,6 +266,12 @@ public class AIBrokerService {
                 } catch (Exception e2) {
                     log.warn("Secondary provider {} failed: {}. Retrying primary...", secondaryName, e2.getMessage());
                 }
+            }
+            if (System.currentTimeMillis() - attemptStartMs > 25_000L) {
+                log.error("All AI providers failed after {}ms; skipping slow retry and queueing request.",
+                    System.currentTimeMillis() - attemptStartMs);
+                queueFailedTask(prompt, user, taskType);
+                throw new AIServiceException("AI service temporarily timed out. Your request has been queued.");
             }
             try {
                 return invokePlatformProvider(primary, prompt, user);
@@ -286,14 +287,15 @@ public class AIBrokerService {
         if (user != null && user.getPreferredModel() != null && !user.getPreferredModel().isBlank()) {
             String model = user.getPreferredModel().trim();
             com.linguaoptima.api.domain.enums.AIProvider preferred = user.getPreferredProvider();
+            if (provider instanceof OpenRouterProvider openRouter
+                    && (preferred == null || preferred == com.linguaoptima.api.domain.enums.AIProvider.OPENROUTER)
+                    && !model.startsWith("gemini-")) {
+                return openRouter.complete(prompt, model);
+            }
             if (provider instanceof GeminiProvider gemini
-                    && (preferred == null || preferred == com.linguaoptima.api.domain.enums.AIProvider.GEMINI)
+                    && preferred == com.linguaoptima.api.domain.enums.AIProvider.GEMINI
                     && !model.contains("/")) {
                 return gemini.complete(prompt, model);
-            }
-            if (provider instanceof OpenRouterProvider openRouter
-                    && preferred == com.linguaoptima.api.domain.enums.AIProvider.OPENROUTER) {
-                return openRouter.complete(prompt, model);
             }
         }
         return provider.complete(prompt);

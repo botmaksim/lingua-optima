@@ -8,8 +8,8 @@ This document describes the artificial intelligence and OCR integration architec
 The platform leverages external AI APIs. We do not use self-hosted models or fine-tuning ($0 infrastructure budget).
 
 ## AI Provider Strategy
-- **Platform Default (Google Gemini API):** All platform generation and evaluation calls default to **Google Gemini** (`GeminiProvider`, default model `gemini-3.5-flash`, honoring `user.getPreferredModel()` on Gemini and `GEMINI_MODEL`), falling back gracefully to **Groq** (`GroqProvider`) and **OpenRouter** (`OpenRouterProvider`).
-- **Secondary Fallback Chain:** Groq (`qwen/qwen3.8-27b`, `llama-3.3-70b-versatile`) and OpenRouter (`nvidia/nemotron-3.5-lightning:free`), routed directly or via Cloudflare Edge proxy.
+- **Platform Default (OpenRouter Free Tier):** All platform generation and evaluation calls default to **OpenRouter** (`OpenRouterProvider`, default `nvidia/nemotron-3.5-lightning:free` with `reasoning: { effort: "none", exclude: true }`, `35s` end-to-end `JdkClientHttpRequestFactory` timeout, and fast fallback to `google/gemma-4-26b-a4b-it:free` / `openrouter/free`), honoring `user.getPreferredModel()` and falling back gracefully to **Groq** (`GroqProvider`) and **Google Gemini** (`GeminiProvider`).
+- **Secondary Fallback Chain:** Groq (`qwen/qwen3.8-27b`, `llama-3.3-70b-versatile`) and Google Gemini (`gemini-3.5-flash`), routed directly or via Cloudflare Edge proxy.
 - **OCR:** Tesseract via `tess4j` (local in-memory zero-retention execution inside Java container).
 - **User's own key & Per-Task Provider + Model Selection (BYOK + Live Vendor Sync):** Supports **9 distinct providers** and live models synced from official vendor documentation via `https://ai-proxy.mybsu.online/models/:provider`:
   - **Aggregator & Western Providers:**
@@ -88,8 +88,8 @@ flowchart LR
 The central component for interacting with Large Language Models is `AIBrokerService`. It relies on the `AIProvider` interface exposing `complete(String prompt): String` and `isConfigured(): boolean`. All 7 OpenAI-compatible chat-completions providers (`OpenRouterProvider`, `ZaiProvider`, `GroqProvider`, `OpenAIProvider`, `DeepSeekProvider`, `QwenProvider`, and `KimiProvider`) extend a unified `AbstractOpenAICompatibleProvider` base class providing blank-key validation, header customization, safe response JSON traversal, and per-request model overrides; `GeminiProvider` and `AnthropicProvider` implement their native REST contracts (`9 providers` total).
 
 **Provider & Model Selection Logic:**
-1. Did the user select a specific provider (`preferredProvider`) with a matching stored BYOK key? → Decrypt that exact provider's key with AES-256-GCM in memory and run with `preferredModel` (or key/provider default). Selecting `GEMINI` (or any provider without a personal key) does **not** misroute to an unrelated BYOK key.
-2. Otherwise (or in Platform mode) → Route to the system default provider (**Google Gemini** `gemini-3.5-flash`, honoring `user.getPreferredModel()` if valid for Gemini), falling back via `executeAiCall` to **Groq** and **OpenRouter** if unavailable.
+1. Did the user select a specific provider (`preferredProvider`) with a matching stored BYOK key? → Decrypt that exact provider's key with AES-256-GCM in memory and run with `preferredModel` (or key/provider default). Selecting `OPENROUTER` (or any provider without a personal key) does **not** misroute to an unrelated BYOK key.
+2. Otherwise (or in Platform mode) → Route to the system default provider (**OpenRouter** `nvidia/nemotron-3.5-lightning:free` with reasoning minimization + Gemma 4 free fallback, honoring `user.getPreferredModel()`), falling back via `executeAiCall` to **Groq** and **Google Gemini** if unavailable (with a 25s elapsed guard before skipping slow primary retries).
 
 ```mermaid
 classDiagram
@@ -134,12 +134,12 @@ classDiagram
 A multi-tiered resilience architecture guarantees high availability across free-tier API quotas and upstream traffic spikes:
 
 ### 2.1 Provider-Level Fallback Sequence
-- **Platform Default Generation & Evaluation:** Primary provider (`GeminiProvider` / `gemini-3.5-flash`, honoring `user.getPreferredModel()` on Gemini) → secondary fallbacks (`GroqProvider` and `OpenRouterProvider`) → retry → database queue (`pending_ai_tasks`).
-- **BYOK Calls:** Strictly invoke the user's selected provider with their decrypted key; selecting `GEMINI` without a saved personal key routes directly to Platform Gemini rather than misrouting to another saved BYOK key.
+- **Platform Default Generation & Evaluation:** Primary provider (`OpenRouterProvider` / `nvidia/nemotron-3.5-lightning:free` with `reasoning.effort="none"` & `google/gemma-4-26b-a4b-it:free` fallback) → secondary fallbacks (`GroqProvider` and `GeminiProvider`) → quick retry (skipped if elapsed `> 25s` to avoid Cloudflare `100s` proxy timeouts) → database queue (`pending_ai_tasks`).
+- **BYOK Calls:** Strictly invoke the user's selected provider with their decrypted key; selecting `OPENROUTER` or `GEMINI` without a saved personal key routes directly to Platform AI rather than misrouting to another saved BYOK key.
 - **All Providers Exhausted:** If third-party APIs return HTTP 429 (quota exceeded) or 503 (high upstream demand), the request is persisted in PostgreSQL (`pending_ai_tasks` with status `QUEUED`) and translated by `GlobalExceptionHandler` to HTTP 503 `AI_SERVICE_UNAVAILABLE`.
 - **Frontend Waiting & Queue UX:**
   - **In-Flight Banner:** During the 5–25s LLM evaluation cycle, an animated status banner informs the student of model progress (`{provider} · {modelName}`), expected latency, and automatic failover.
-  - **Queue / High Demand Banner:** On HTTP 503 or quota limits, students receive an informative queue banner with one-click **Retry**, an option to instantly switch to high-availability `Gemini 3.5 Flash Lite`, or configure a personal **BYOK** key in `/profile`.
+  - **Queue / High Demand Banner:** On HTTP 503 or quota limits, students receive an informative queue banner with one-click **Retry**, an option to instantly switch to high-availability `google/gemma-4-26b-a4b-it:free`, or configure a personal **BYOK** key in `/profile`.
 
 ### 2.2 Model-Level Fallback Chain (GeminiProvider)
 When Google Gemini is called, `GeminiProvider` steps through an optimized cascade:

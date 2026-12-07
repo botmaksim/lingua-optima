@@ -50,36 +50,19 @@ export const AI_PROXY_MODELS_ENDPOINT = 'https://ai-proxy.mybsu.online/models';
  */
 export const AI_PROVIDER_CATALOG: AIProviderOption[] = [
   {
-    id: 'GEMINI',
-    name: 'Google Gemini (Platform Default)',
-    defaultModel: 'gemini-3.5-flash',
-    docsUrl: 'https://ai.google.dev/gemini-api/docs/models',
-    models: [
-      { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash', badge: 'Recommended Default' },
-      { id: 'gemini-flash-latest', label: 'Gemini Flash (Latest Stable)', badge: 'Evergreen Stable' },
-      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', badge: 'Latest 3.8 Flagship' },
-      { id: 'gemini-3.7-flash', label: 'Gemini 3.7 Flash', badge: 'Fast 3.7' },
-      { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash Lite', badge: 'Ultra-Fast Lite' },
-      { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash (Stable)', badge: 'Production Stable' },
-      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', badge: 'Stable 2.5' },
-      { id: 'gemini-pro-latest', label: 'Gemini Pro (Latest)', badge: 'Pro Reasoning' },
-      { id: 'gemini-3.8-live-extended-thinking', label: 'Gemini 3.8 Extended Thinking', badge: 'Deep Reasoning' },
-      { id: 'gemini-3.8-live', label: 'Gemini 3.8 Live', badge: 'Low-Latency' },
-      { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Preview', badge: 'Pro Reasoning' },
-    ],
-  },
-  {
     id: 'OPENROUTER',
-    name: 'OpenRouter (Multi-Model Hub)',
+    name: 'OpenRouter (Platform Default & Multi-Model)',
     defaultModel: 'nvidia/nemotron-3.5-lightning:free',
     docsUrl: 'https://openrouter.ai/models?max_price=0',
     models: [
-      { id: 'nvidia/nemotron-3.5-lightning:free', label: 'Nvidia Nemotron 3.5 Lightning (Free)', badge: 'Free Tier' },
+      { id: 'nvidia/nemotron-3.5-lightning:free', label: 'Nvidia Nemotron 3.5 Lightning (Free)', badge: 'Recommended Default' },
+      { id: 'google/gemma-4-26b-a4b-it:free', label: 'Google Gemma 4 26B A4B (Free)', badge: 'Ultra-Fast MoE' },
+      { id: 'google/gemma-4-31b-it:free', label: 'Google Gemma 4 31B (Free)', badge: 'Open Weights' },
+      { id: 'openrouter/free', label: 'OpenRouter Free Auto-Router', badge: 'Auto Fallback' },
       { id: 'nvidia/nemotron-3-ultra-550b-a55b:free', label: 'Nvidia Nemotron 3 Ultra 550B (Free)', badge: 'Frontier 550B' },
       { id: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', label: 'Nemotron 3 Nano Omni 30B (Free)', badge: 'Reasoning Free' },
       { id: 'baidu/ernie-5.5-flash-preview:free', label: 'Baidu ERNIE 5.5 Flash (Free)', badge: 'Ultra-Fast Free' },
       { id: 'flint-ai/flint-spark-3.5:free', label: 'Flint Spark 3.5 (Free)', badge: 'Free Tier' },
-      { id: 'google/gemma-4-31b-it:free', label: 'Google Gemma 4 31B (Free)', badge: 'Open Weights' },
       { id: 'deepseek/deepseek-r1:free', label: 'DeepSeek R1 (Free)', badge: 'Free Reasoning' },
       { id: 'meta-llama/llama-3.3-70b-instruct:free', label: 'Llama 3.3 70B (Free)', badge: 'Open Weights Free' },
       { id: 'qwen/qwen-2.5-coder-32b-instruct:free', label: 'Qwen 2.5 Coder 32B (Free)', badge: 'Coding Free' },
@@ -93,6 +76,25 @@ export const AI_PROVIDER_CATALOG: AIProviderOption[] = [
       { id: 'deepseek/deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash', badge: 'BYOK Paid' },
       { id: 'meta-llama/llama-3.3-70b-instruct', label: 'Meta Llama 3.3 70B Instruct', badge: 'BYOK Paid' },
       { id: 'qwen/qwen-2.5-72b-instruct', label: 'Alibaba Qwen 2.5 72B', badge: 'BYOK Paid' },
+    ],
+  },
+  {
+    id: 'GEMINI',
+    name: 'Google Gemini',
+    defaultModel: 'gemini-3.5-flash',
+    docsUrl: 'https://ai.google.dev/gemini-api/docs/models',
+    models: [
+      { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash', badge: 'Fast 3.5' },
+      { id: 'gemini-flash-latest', label: 'Gemini Flash (Latest Stable)', badge: 'Evergreen Stable' },
+      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', badge: 'Latest 3.8 Flagship' },
+      { id: 'gemini-3.7-flash', label: 'Gemini 3.7 Flash', badge: 'Fast 3.7' },
+      { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash Lite', badge: 'Ultra-Fast Lite' },
+      { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash (Stable)', badge: 'Production Stable' },
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', badge: 'Stable 2.5' },
+      { id: 'gemini-pro-latest', label: 'Gemini Pro (Latest)', badge: 'Pro Reasoning' },
+      { id: 'gemini-3.8-live-extended-thinking', label: 'Gemini 3.8 Extended Thinking', badge: 'Deep Reasoning' },
+      { id: 'gemini-3.8-live', label: 'Gemini 3.8 Live', badge: 'Low-Latency' },
+      { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Preview', badge: 'Pro Reasoning' },
     ],
   },
   {
@@ -285,10 +287,10 @@ export const useProviderModels = (provider: AIProviderType) => {
 /**
  * @brief Checks if an AI provider is supported out-of-the-box via platform free cloud keys.
  * @param provider Target AI provider.
- * @return True if platform default (GEMINI), false if BYOK.
+ * @return True if platform default (OPENROUTER), false if BYOK.
  */
 export const isSystemFreeProvider = (provider: AIProviderType): boolean => {
-  return provider === 'GEMINI';
+  return provider === 'OPENROUTER';
 };
 
 /**

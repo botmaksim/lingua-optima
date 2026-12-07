@@ -92,11 +92,11 @@ class AIBrokerServiceTest {
     void testGenerateTaskContentNoCaching() throws Exception {
         when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
         when(apiKeyRepository.findAllByUserId(user.getId())).thenReturn(List.of());
-        when(geminiProvider.complete(anyString())).thenReturn("{\"generated\": true}");
+        when(groqProvider.complete(anyString())).thenReturn("{\"generated\": true}");
 
         String result = aiBrokerService.generateTaskContent("prompt text", user);
         assertEquals("{\"generated\": true}", result);
-        verify(geminiProvider).complete("prompt text");
+        verify(groqProvider).complete("prompt text");
         verify(valueOperations, never()).get(startsWith("ai_cache:"));
         verify(valueOperations, never()).set(startsWith("ai_cache:"), anyString(), any());
     }
@@ -108,26 +108,26 @@ class AIBrokerServiceTest {
     void testGenerateTaskContentPrimarySuccess() throws Exception {
         when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
         when(apiKeyRepository.findAllByUserId(user.getId())).thenReturn(List.of());
-        when(geminiProvider.complete(anyString())).thenReturn("{\"generated\": true}");
+        when(groqProvider.complete(anyString())).thenReturn("{\"generated\": true}");
 
         String result = aiBrokerService.generateTaskContent("prompt text", user);
         assertEquals("{\"generated\": true}", result);
-        verify(geminiProvider).complete("prompt text");
+        verify(groqProvider).complete("prompt text");
     }
 
     /**
-     * @brief Verifies unit test scenario: generate task content fallback to groq when gemini fails.
+     * @brief Verifies unit test scenario: generate task content fallback to gemini when groq fails.
      */
     @Test
-    void testGenerateTaskContentFallbackToGroq() throws Exception {
+    void testGenerateTaskContentFallbackToGemini() throws Exception {
         when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
         when(apiKeyRepository.findAllByUserId(user.getId())).thenReturn(List.of());
-        when(geminiProvider.complete(anyString())).thenThrow(new RuntimeException("Gemini 429 Rate limit"));
-        when(groqProvider.complete(anyString())).thenReturn("{\"groq\": true}");
+        when(groqProvider.complete(anyString())).thenThrow(new RuntimeException("Groq 429 Rate limit"));
+        when(geminiProvider.complete(anyString())).thenReturn("{\"gemini\": true}");
 
         String result = aiBrokerService.generateTaskContent("prompt text", user);
-        assertEquals("{\"groq\": true}", result);
-        verify(groqProvider).complete("prompt text");
+        assertEquals("{\"gemini\": true}", result);
+        verify(geminiProvider).complete("prompt text");
     }
 
     /**
@@ -137,8 +137,8 @@ class AIBrokerServiceTest {
     void testGenerateTaskContentAllFailQueuesRequest() throws Exception {
         when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
         when(apiKeyRepository.findAllByUserId(user.getId())).thenReturn(List.of());
-        when(geminiProvider.complete(anyString())).thenThrow(new RuntimeException("Gemini down"));
         when(groqProvider.complete(anyString())).thenThrow(new RuntimeException("Groq down"));
+        when(geminiProvider.complete(anyString())).thenThrow(new RuntimeException("Gemini down"));
 
         assertThrows(AIServiceException.class, () -> aiBrokerService.generateTaskContent("prompt", user));
         verify(pendingAiTaskRepository).save(any(PendingAiTask.class));
@@ -151,7 +151,7 @@ class AIBrokerServiceTest {
     void testScoreEssayNoCaching() throws Exception {
         when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
         when(apiKeyRepository.findAllByUserId(user.getId())).thenReturn(List.of());
-        when(geminiProvider.complete(anyString())).thenReturn("{\"score\": 8.0}");
+        when(groqProvider.complete(anyString())).thenReturn("{\"score\": 8.0}");
 
         String result = aiBrokerService.scoreEssay("Essay body", user);
         assertEquals("{\"score\": 8.0}", result);
@@ -165,11 +165,11 @@ class AIBrokerServiceTest {
     void testCheckGrammarPrimarySuccess() throws Exception {
         when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
         when(apiKeyRepository.findAllByUserId(user.getId())).thenReturn(List.of());
-        when(geminiProvider.complete(anyString())).thenReturn("{\"score\": 90.0}");
+        when(groqProvider.complete(anyString())).thenReturn("{\"score\": 90.0}");
 
         String result = aiBrokerService.checkGrammar("student text", user);
         assertEquals("{\"score\": 90.0}", result);
-        verify(geminiProvider).complete("student text");
+        verify(groqProvider).complete("student text");
     }
 
     /**
@@ -356,10 +356,10 @@ class AIBrokerServiceTest {
     void testFallbackPrimaryRetrySuccess() throws Exception {
         when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
         when(apiKeyRepository.findAllByUserId(user.getId())).thenReturn(List.of());
-        when(geminiProvider.complete(anyString()))
+        when(groqProvider.complete(anyString()))
             .thenThrow(new RuntimeException("Temporary network glitch"))
             .thenReturn("{\"recovered\": true}");
-        when(groqProvider.complete(anyString())).thenThrow(new RuntimeException("Groq error"));
+        when(geminiProvider.complete(anyString())).thenThrow(new RuntimeException("Gemini error"));
 
         String result = aiBrokerService.generateTaskContent("prompt", user);
         assertEquals("{\"recovered\": true}", result);
@@ -373,7 +373,7 @@ class AIBrokerServiceTest {
         when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.increment(anyString())).thenThrow(new RuntimeException("Redis inc error"));
         when(apiKeyRepository.findAllByUserId(user.getId())).thenReturn(List.of());
-        when(geminiProvider.complete(anyString())).thenReturn("{\"ok\": true}");
+        when(groqProvider.complete(anyString())).thenReturn("{\"ok\": true}");
 
         String res = aiBrokerService.generateTaskContent("prompt", user);
         assertEquals("{\"ok\": true}", res);
@@ -395,12 +395,14 @@ class AIBrokerServiceTest {
         reset(valueOperations, groqProvider, geminiProvider);
         when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.increment(anyString())).thenReturn(null);
-        when(geminiProvider.complete(anyString())).thenReturn(null);
+        when(groqProvider.isConfigured()).thenReturn(true);
+        when(geminiProvider.isConfigured()).thenReturn(true);
+        when(groqProvider.complete(anyString())).thenReturn(null);
         assertNull(aiBrokerService.generateTaskContent("fresh-prompt", user));
         assertNull(aiBrokerService.generateTaskContent("fresh-prompt", unpersistedUser));
 
-        when(geminiProvider.complete(anyString())).thenThrow(new RuntimeException("Primary down"));
-        when(groqProvider.complete(anyString())).thenThrow(new RuntimeException("Secondary down"));
+        when(groqProvider.complete(anyString())).thenThrow(new RuntimeException("Primary down"));
+        when(geminiProvider.complete(anyString())).thenThrow(new RuntimeException("Secondary down"));
         assertThrows(AIServiceException.class, () -> aiBrokerService.generateTaskContent("fail", null));
         assertThrows(AIServiceException.class, () -> aiBrokerService.generateTaskContent("fail", unpersistedUser));
     }
@@ -426,13 +428,13 @@ class AIBrokerServiceTest {
     }
 
     /**
-     * @brief Verifies Gemini is chosen as platform primary even when OpenRouter is configured, and supports model overrides.
+     * @brief Verifies OpenRouter is chosen as platform primary when configured, and supports model overrides.
      */
     @Test
-    void testGeminiAsPrimaryEvenWhenOpenRouterConfigured() throws Exception {
+    void testOpenRouterAsPrimaryProvider() throws Exception {
         when(openRouterProvider.getProviderName()).thenReturn("OPENROUTER");
         when(openRouterProvider.isConfigured()).thenReturn(true);
-        when(geminiProvider.complete(anyString())).thenReturn("{\"gemini\": true}");
+        when(openRouterProvider.complete(anyString())).thenReturn("{\"openrouter\": true}");
 
         AIBrokerService brokerWithOr = new AIBrokerService(
             groqProvider,
@@ -447,41 +449,45 @@ class AIBrokerServiceTest {
         );
 
         String genResult = brokerWithOr.generateTaskContent("prompt", user);
-        assertEquals("{\"gemini\": true}", genResult);
-        verify(geminiProvider).complete("prompt");
-        verify(openRouterProvider, never()).complete(anyString());
+        assertEquals("{\"openrouter\": true}", genResult);
+        verify(openRouterProvider).complete("prompt");
+        verify(geminiProvider, never()).complete(anyString());
 
         String essayResult = brokerWithOr.scoreEssay("prompt", user);
-        assertEquals("{\"gemini\": true}", essayResult);
+        assertEquals("{\"openrouter\": true}", essayResult);
 
         String grammarResult = brokerWithOr.checkGrammar("prompt", user);
-        assertEquals("{\"gemini\": true}", grammarResult);
+        assertEquals("{\"openrouter\": true}", grammarResult);
 
-        user.setPreferredProvider(AIProvider.GEMINI);
-        user.setPreferredModel("gemini-3.8-flash");
-        when(geminiProvider.complete("prompt", "gemini-3.8-flash")).thenReturn("{\"gemini38\": true}");
-        assertEquals("{\"gemini38\": true}", brokerWithOr.generateTaskContent("prompt", user));
+        user.setPreferredProvider(AIProvider.OPENROUTER);
+        user.setPreferredModel("google/gemma-4-26b-a4b-it:free");
+        when(openRouterProvider.complete("prompt", "google/gemma-4-26b-a4b-it:free")).thenReturn("{\"gemma4\": true}");
+        assertEquals("{\"gemma4\": true}", brokerWithOr.generateTaskContent("prompt", user));
+
+        user.setPreferredProvider(null);
+        user.setPreferredModel("gemini-3.5-flash");
+        assertEquals("{\"openrouter\": true}", brokerWithOr.generateTaskContent("prompt", user));
     }
 
     /**
-     * @brief Verifies Gemini falls back to OpenRouter when Groq is unconfigured and ignores stale OpenRouter model slugs.
+     * @brief Verifies OpenRouter falls back to Gemini when Groq is unconfigured and isolates stale model slugs.
      */
     @Test
-    void testGeminiFallbackToOpenRouterAndStaleSlugIsolation() throws Exception {
+    void testOpenRouterFallbackAndStaleSlugIsolation() throws Exception {
         ApiKey openAiKey = ApiKey.builder()
             .id(UUID.randomUUID())
             .user(user)
             .provider(AIProvider.OPENAI)
             .encryptedKey("encKey")
             .build();
-        user.setPreferredProvider(AIProvider.OPENROUTER);
-        user.setPreferredModel("nvidia/nemotron-3.5-lightning:free");
+        user.setPreferredProvider(AIProvider.GEMINI);
+        user.setPreferredModel("gemini-3.8-flash");
 
         when(openRouterProvider.getProviderName()).thenReturn("OPENROUTER");
         when(openRouterProvider.isConfigured()).thenReturn(true);
         when(groqProvider.isConfigured()).thenReturn(false);
         when(apiKeyRepository.findAllByUserId(user.getId())).thenReturn(List.of(openAiKey));
-        when(geminiProvider.complete("prompt")).thenReturn("{\"gemini_clean\": true}");
+        when(openRouterProvider.complete("prompt")).thenReturn("{\"or_clean\": true}");
 
         AIBrokerService brokerWithOr = new AIBrokerService(
             groqProvider,
@@ -495,21 +501,25 @@ class AIBrokerServiceTest {
             stringRedisTemplate
         );
 
-        assertEquals("{\"gemini_clean\": true}", brokerWithOr.generateTaskContent("prompt", user));
-        verify(geminiProvider).complete("prompt");
+        assertEquals("{\"or_clean\": true}", brokerWithOr.generateTaskContent("prompt", user));
+        verify(openRouterProvider).complete("prompt");
         verifyNoInteractions(encryptionService);
 
-        when(geminiProvider.complete("prompt")).thenThrow(new RuntimeException("Gemini quota"));
-        when(openRouterProvider.complete("prompt", "nvidia/nemotron-3.5-lightning:free")).thenReturn("{\"or_fallback\": true}");
-        assertEquals("{\"or_fallback\": true}", brokerWithOr.generateTaskContent("prompt", user));
+        when(openRouterProvider.complete("prompt")).thenThrow(new RuntimeException("OpenRouter 503"));
+        when(geminiProvider.complete("prompt", "gemini-3.8-flash")).thenReturn("{\"gemini_fallback\": true}");
+        assertEquals("{\"gemini_fallback\": true}", brokerWithOr.generateTaskContent("prompt", user));
 
-        when(geminiProvider.isConfigured()).thenReturn(false);
+        when(openRouterProvider.isConfigured()).thenReturn(false, true);
         when(groqProvider.isConfigured()).thenReturn(false);
         when(apiKeyRepository.findAllByUserId(user.getId())).thenReturn(List.of());
         user.setPreferredProvider(null);
         user.setPreferredModel("   ");
-        when(openRouterProvider.complete("prompt2")).thenReturn("{\"or_direct\": true}");
-        assertEquals("{\"or_direct\": true}", brokerWithOr.generateTaskContent("prompt2", user));
+        when(geminiProvider.complete("prompt2")).thenReturn("{\"gemini_primary_fail\": true}")
+            .thenThrow(new RuntimeException("Gemini down"));
+        assertEquals("{\"gemini_primary_fail\": true}", brokerWithOr.generateTaskContent("prompt2", user));
+
+        when(openRouterProvider.complete("prompt2")).thenReturn("{\"or_secondary\": true}");
+        assertEquals("{\"or_secondary\": true}", brokerWithOr.generateTaskContent("prompt2", user));
 
         AIBrokerService emptyBroker = new AIBrokerService(
             null, null, null,

@@ -59,8 +59,8 @@ export const ProfilePage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [keyToDelete, setKeyToDelete] = useState<string | null>(null);
 
-  const [selectedProvider, setSelectedProvider] = useState<AIProviderType>('GEMINI');
-  const [selectedModel, setSelectedModel] = useState<string>(getDefaultModelForProvider('GEMINI'));
+  const [selectedProvider, setSelectedProvider] = useState<AIProviderType>('OPENROUTER');
+  const [selectedModel, setSelectedModel] = useState<string>(getDefaultModelForProvider('OPENROUTER'));
   const { models: providerModels, isLiveSynced } = useProviderModels(selectedProvider);
   const [isCustomModel, setIsCustomModel] = useState(false);
   const [customModelInput, setCustomModelInput] = useState('');

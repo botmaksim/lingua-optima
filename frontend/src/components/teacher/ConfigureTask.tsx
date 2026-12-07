@@ -94,8 +94,8 @@ export const ConfigureTask: React.FC = () => {
   const [totalPoints, setTotalPoints] = useState<number>(100);
   const [dueDate, setDueDate] = useState<string>('');
   const [maxAttempts, setMaxAttempts] = useState<number>(1);
-  const [provider, setProvider] = useState<AIProviderType>('GEMINI');
-  const [modelName, setModelName] = useState<string>(getDefaultModelForProvider('GEMINI'));
+  const [provider, setProvider] = useState<AIProviderType>('OPENROUTER');
+  const [modelName, setModelName] = useState<string>(getDefaultModelForProvider('OPENROUTER'));
   const [aiEngineMode, setAiEngineMode] = useState<'PLATFORM' | 'BYOK'>('PLATFORM');
   const [savedKeys, setSavedKeys] = useState<ApiKeyItem[]>([]);
   const [ecoMode, setEcoMode] = useState<boolean>(false);
@@ -412,6 +412,14 @@ export const ConfigureTask: React.FC = () => {
   /**
    * @brief Fast generation triggered from QuickModePanel in educator view.
    */
+  const resolveAiErrorMessage = (err: any, fallback: string): string => {
+    if (err?.response?.status === 524 || err?.response?.status === 504 || err?.code === 'ERR_NETWORK') {
+      return 'AI generation timed out at the proxy. Check the dashboard shortly or retry.';
+    }
+    const serverMsg = err?.response?.data?.message;
+    return typeof serverMsg === 'string' && serverMsg.trim() ? serverMsg : fallback;
+  };
+
   const handleQuickGenerate = async (params: QuickGenerateParams) => {
     setIsLoading(true);
     setStatusMessage(null);
@@ -514,7 +522,7 @@ export const ConfigureTask: React.FC = () => {
         setPendingAction('preview');
         setConcurrentConflict(true);
       } else {
-        const errMsg = err.response?.data?.message || 'Failed to preview quick task.';
+        const errMsg = resolveAiErrorMessage(err, 'Failed to preview quick task.');
         addToast({ type: 'error', title: 'Generation Failed', message: errMsg });
         setStatusMessage(errMsg);
       }
@@ -634,7 +642,7 @@ export const ConfigureTask: React.FC = () => {
         setPendingAction('preview');
         setConcurrentConflict(true);
       } else {
-        setStatusMessage(err.response?.data?.message || 'Failed to preview task.');
+        setStatusMessage(resolveAiErrorMessage(err, 'Failed to preview task.'));
       }
     } finally {
       setIsLoading(false);
@@ -849,7 +857,7 @@ export const ConfigureTask: React.FC = () => {
         setPendingAction('template');
         setConcurrentConflict(true);
       } else {
-        const errMsg = err.response?.data?.message || 'Failed to save template.';
+        const errMsg = resolveAiErrorMessage(err, 'Failed to save template.');
         addToast({
           type: 'error',
           title: 'Save Template Failed',
@@ -916,7 +924,7 @@ export const ConfigureTask: React.FC = () => {
         setPendingAction('deploy');
         setConcurrentConflict(true);
       } else {
-        const errMsg = err.response?.data?.message || 'Failed to deploy assignment.';
+        const errMsg = resolveAiErrorMessage(err, 'Failed to deploy assignment.');
         addToast({
           type: 'error',
           title: 'Deployment Failed',
@@ -1336,8 +1344,8 @@ export const ConfigureTask: React.FC = () => {
                       type="button"
                       onClick={() => {
                         setAiEngineMode('PLATFORM');
-                        setProvider('GEMINI');
-                        setModelName(getDefaultModelForProvider('GEMINI'));
+                        setProvider('OPENROUTER');
+                        setModelName(getDefaultModelForProvider('OPENROUTER'));
                       }}
                       className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition ${
                         aiEngineMode === 'PLATFORM'
@@ -1346,7 +1354,7 @@ export const ConfigureTask: React.FC = () => {
                       }`}
                     >
                       <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                      <span>Platform AI (Gemini)</span>
+                      <span>Platform AI (OpenRouter Free)</span>
                     </button>
                     <button
                       type="button"
@@ -1376,8 +1384,8 @@ export const ConfigureTask: React.FC = () => {
                         <Cpu className="w-4 h-4" />
                       </div>
                       <div>
-                        <span className="text-xs font-bold text-slate-800">Google Gemini (Gemini 3.5 Flash)</span>
-                        <span className="text-[11px] text-slate-500 block">Fast, reliable educator generation included out-of-the-box in your tier</span>
+                        <span className="text-xs font-bold text-slate-800">OpenRouter (Nvidia Nemotron 3.5 Lightning Free)</span>
+                        <span className="text-[11px] text-slate-500 block">Fast platform AI with reasoning-off acceleration &amp; Gemma 4 free fallback</span>
                       </div>
                     </div>
                     <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 rounded-full">
