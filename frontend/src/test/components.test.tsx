@@ -34,6 +34,10 @@ import { GenerateTask } from '../components/student/GenerateTask';
 import { ProfilePage } from '../pages/ProfilePage';
 import { apiKeyApi } from '../api/apiKeyApi';
 import { customCurriculumApi } from '../api/customCurriculumApi';
+import { Navbar } from '../components/common/Navbar';
+import { notificationApi } from '../api/notificationApi';
+import { subscriptionApi } from '../api/subscriptionApi';
+import { useNotificationStore } from '../store/notificationStore';
 import { getIpaTranscription, alignSpokenWords, speakWord, speakText, stopSpeech } from '../utils/phonetics';
 
 describe('CefrBadge component', () => {
@@ -2485,6 +2489,66 @@ describe('TaskView True/False Justification & AI Evaluation Payload', () => {
 
     const cohortsLink = await screen.findByRole('link', { name: 'Cohorts' });
     expect(cohortsLink).toHaveAttribute('href', '/teacher/groups');
+  });
+
+  it('pins Navbar notifications popover safely within mobile viewport edges and closes on Escape', async () => {
+    vi.spyOn(notificationApi, 'getNotifications').mockResolvedValue([
+      {
+        id: 'n-mob-1',
+        message: 'Teacher invited you to join B2 Academic Cohort',
+        type: 'GROUP_INVITATION',
+        referenceId: 'grp-1',
+        isRead: false,
+        createdAt: '2026-12-07T09:00:00Z',
+      },
+    ]);
+    vi.spyOn(notificationApi, 'getUnreadCount').mockResolvedValue({ unreadCount: 1 });
+    vi.spyOn(subscriptionApi, 'getUsage').mockResolvedValue({
+      dailyAiEvaluations: 1,
+      dailyEvaluationsLimit: 10,
+      dailyOcrScans: 0,
+      dailyOcrLimit: 5,
+      resetDate: '2026-12-08',
+    });
+
+    useAuthStore.setState({
+      user: {
+        id: 's-mob-1',
+        email: 'mob@lingua.com',
+        fullName: 'Mobile Student',
+        role: 'STUDENT',
+        cefrLevel: 'B2',
+        streakCount: 3,
+        freezeTokens: 0,
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+      isAuthenticated: true,
+    });
+    useNotificationStore.setState({ notifications: [], unreadCount: 0, toasts: [] });
+
+    render(
+      <MemoryRouter initialEntries={['/student']}>
+        <Navbar />
+      </MemoryRouter>
+    );
+
+    const bellBtn = await screen.findByRole('button', { name: 'Notifications' });
+    fireEvent.click(bellBtn);
+
+    const heading = await screen.findByText('Notifications');
+    const popoverPanel = heading.closest('div.z-50');
+    expect(popoverPanel).not.toBeNull();
+    expect(popoverPanel?.className).toContain('fixed');
+    expect(popoverPanel?.className).toContain('inset-x-3');
+    expect(popoverPanel?.className).toContain('sm:absolute');
+    expect(popoverPanel?.className).toContain('sm:right-0');
+
+    expect(screen.getByText('Lingua Optima').className).toContain('whitespace-nowrap');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByText('Notifications')).not.toBeInTheDocument();
+    });
   });
 });
 

@@ -84,11 +84,11 @@ export const GroupLeaderboard: React.FC = () => {
         </div>
 
         {groups.length > 1 && (
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <select
               value={selectedGroupId}
               onChange={(e) => setSelectedGroupId(e.target.value)}
-              className="appearance-none bg-white border border-slate-200 text-slate-800 font-bold text-xs rounded-xl px-4 py-2.5 pr-8 focus:outline-none focus:ring-2 focus:ring-primary shadow-sm cursor-pointer"
+              className="w-full appearance-none bg-white border border-slate-200 text-slate-800 font-bold text-xs rounded-xl px-4 py-2.5 pr-9 focus:outline-none focus:ring-2 focus:ring-primary shadow-sm cursor-pointer truncate"
             >
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -96,7 +96,7 @@ export const GroupLeaderboard: React.FC = () => {
                 </option>
               ))}
             </select>
-            <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
+            <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-3 pointer-events-none" />
           </div>
         )}
       </div>

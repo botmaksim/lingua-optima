@@ -141,7 +141,7 @@ export const Progress: React.FC = () => {
                                   ? 'bg-emerald-500'
                                   : 'bg-primary'
                               }`}
-                              style={{ width: `${masteryPct}%` }}
+                              style={{ width: `${Math.min(100, Math.max(0, masteryPct))}%` }}
                             />
                           </div>
                           <span className="font-mono font-bold text-xs text-slate-700">

@@ -344,8 +344,8 @@ export const AIReview: React.FC = () => {
       {/* 1. Top Summary Banner */}
       <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-100 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-6">
         <div className="space-y-1 text-center sm:text-left">
-          <div className="flex items-center justify-center sm:justify-start space-x-2">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider whitespace-nowrap">
               AI Evaluation Report
             </span>
             <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-50 text-primary font-semibold">

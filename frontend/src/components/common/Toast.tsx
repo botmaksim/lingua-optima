@@ -71,7 +71,7 @@ export const Toast: React.FC<ToastProps> = ({ id, type, title, message, onClose 
   return (
     <div
       role="alert"
-      className={`relative overflow-hidden flex items-start gap-3 p-4 pl-4.5 rounded-2xl border bg-white/95 backdrop-blur-xl shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5 transition animate-in slide-in-from-top-3 duration-200 ${currentStyle.border}`}
+      className={`relative overflow-hidden flex items-start gap-3 p-4 pl-4.5 rounded-2xl border bg-white shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5 transition animate-in slide-in-from-top-3 duration-200 ${currentStyle.border}`}
     >
       <div className={`absolute left-0 top-2 bottom-2 w-1.5 rounded-r-full ${currentStyle.bar}`} />
 

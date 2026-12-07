@@ -125,8 +125,21 @@ export const Navbar: React.FC = () => {
       }
     };
 
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsMoreMenuOpen(false);
+        setIsNotifOpen(false);
+        setIsUserMenuOpen(false);
+        setIsMobileMenuOpen(false);
+      }
+    };
+
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   useEffect(() => {
@@ -194,14 +207,16 @@ export const Navbar: React.FC = () => {
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200">
       <OfflineBanner />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          <div className="flex items-center space-x-6">
-            <Link to={user ? (isTeacher ? '/teacher' : '/student') : '/'} className="flex items-center space-x-2">
-              <div className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center text-white font-black text-lg shadow-md shadow-indigo-100">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between gap-2 h-16">
+          <div className="flex items-center min-w-0 sm:space-x-6">
+            <Link to={user ? (isTeacher ? '/teacher' : '/student') : '/'} className="flex items-center gap-2 shrink-0">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-primary flex items-center justify-center text-white font-black text-base sm:text-lg shadow-md shadow-indigo-100 shrink-0">
                 LO
               </div>
-              <span className="font-bold text-lg text-slate-900 tracking-tight">Lingua Optima</span>
+              <span className="font-bold text-[15px] sm:text-lg text-slate-900 tracking-tight whitespace-nowrap">
+                Lingua Optima
+              </span>
             </Link>
 
             {user && (
@@ -246,7 +261,7 @@ export const Navbar: React.FC = () => {
                     </button>
 
                     {isMoreMenuOpen && (
-                      <div className="absolute left-0 mt-2 w-64 overflow-hidden bg-white/95 backdrop-blur-xl rounded-2xl shadow-xl border border-slate-200/90 ring-1 ring-slate-900/5 p-2.5 pt-3 animate-in fade-in zoom-in-95 duration-150 z-50">
+                      <div className="absolute left-0 mt-2 w-64 overflow-hidden bg-white rounded-2xl shadow-xl border border-slate-200/90 ring-1 ring-slate-900/5 p-2.5 pt-3 animate-in fade-in zoom-in-95 duration-150 z-50">
                         <div className="px-2.5 py-1 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
                           {isTeacher ? 'Teacher Tools' : 'Learning Tools'}
                         </div>
@@ -295,7 +310,7 @@ export const Navbar: React.FC = () => {
           </div>
 
           {user ? (
-            <div className="flex items-center gap-1.5 sm:gap-3">
+            <div className="flex items-center gap-1 sm:gap-3 shrink-0">
               <TranslatorDropdown />
               <button
                 onClick={() => isQuotaExceeded && openUpgradeWall()}
@@ -321,104 +336,117 @@ export const Navbar: React.FC = () => {
               <div className="relative" ref={notifMenuRef}>
                 <button
                   onClick={() => setIsNotifOpen(!isNotifOpen)}
-                  className="p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 relative transition"
+                  className="p-1.5 sm:p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 relative transition"
                   aria-label="Notifications"
+                  aria-expanded={isNotifOpen}
                 >
                   <Bell className="w-5 h-5" />
                   {unreadCount > 0 && (
-                    <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shadow-sm shadow-rose-500/30">
+                    <span className="absolute top-0.5 right-0.5 sm:top-1 sm:right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shadow-sm shadow-rose-500/30">
                       {unreadCount > 9 ? '9+' : unreadCount}
                     </span>
                   )}
                 </button>
 
                 {isNotifOpen && (
-                  <div className="absolute right-0 mt-2 w-[calc(100vw-2rem)] max-w-xs sm:w-80 overflow-hidden bg-white/95 backdrop-blur-xl rounded-2xl shadow-xl border border-slate-200/90 ring-1 ring-slate-900/5 p-3.5 pt-3.5 animate-in fade-in zoom-in-95 duration-150 z-50">
-                    <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 px-1.5">
-                      <div className="flex items-center gap-2">
-                        <Bell className="w-4 h-4 text-primary" />
-                        <span className="text-sm font-black text-slate-900 tracking-tight">Notifications</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {unreadCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => markAllAsRead()}
-                            className="text-[11px] font-semibold text-primary hover:text-primary/80 hover:underline transition-colors cursor-pointer"
-                          >
-                            Mark all as read
-                          </button>
-                        )}
-                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/60">
-                          {unreadCount} unread
-                        </span>
-                      </div>
-                    </div>
-                    <div className="max-h-72 overflow-y-auto space-y-1 py-1.5">
-                      {notifications.length === 0 ? (
-                        <div className="py-8 text-center">
-                          <Bell className="w-6 h-6 text-slate-300 mx-auto mb-1.5" />
-                          <p className="text-xs text-slate-500 font-medium">No notifications yet</p>
+                  <>
+                    <div
+                      className="fixed inset-0 z-40 bg-black/20 backdrop-blur-2xs sm:hidden"
+                      onClick={() => setIsNotifOpen(false)}
+                    />
+                    <div className="fixed inset-x-3 top-16 sm:inset-x-auto sm:top-full sm:absolute sm:right-0 sm:mt-2 sm:w-80 max-w-[calc(100dvw-1.5rem)] max-h-[calc(100dvh-5.5rem)] flex flex-col overflow-hidden bg-white rounded-2xl shadow-xl border border-slate-200/90 ring-1 ring-slate-900/5 p-3.5 animate-in fade-in zoom-in-95 duration-150 z-50">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 px-1">
+                        <div className="flex items-center gap-2">
+                          <Bell className="w-4 h-4 text-primary shrink-0" />
+                          <span className="text-sm font-black text-slate-900 tracking-tight">Notifications</span>
                         </div>
-                      ) : (
-                        notifications.slice(0, 10).map((n) => (
-                          <div
-                            key={n.id}
-                            onClick={() => !n.isRead && markAsRead(n.id)}
-                            className={`p-2.5 rounded-xl text-xs transition flex items-start gap-2.5 ${
-                              n.isRead
-                                ? 'text-slate-500 hover:bg-slate-50 cursor-pointer'
-                                : 'bg-indigo-50/70 text-slate-800 font-medium border border-indigo-100/80 cursor-pointer'
-                            }`}
-                          >
-                            {!n.isRead && (
-                              <span className="w-2 h-2 rounded-full bg-primary shrink-0 mt-1" />
-                            )}
-                            <div className="flex-1 min-w-0">
-                              <p className="leading-snug">{n.message}</p>
-                              <span className="text-[10px] text-slate-400 mt-1 block">{formatDate(n.createdAt)}</span>
-                              {n.type === 'GROUP_INVITATION' && n.referenceId && !n.isRead && (
-                                <div className="mt-2 flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                                  <button
-                                    onClick={(e) => handleAcceptInvite(e, n.id, n.referenceId!)}
-                                    disabled={processingInviteId === n.id}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] shadow-sm transition disabled:opacity-50"
-                                  >
-                                    <Check className="w-3 h-3" />
-                                    Accept
-                                  </button>
-                                  <button
-                                    onClick={(e) => handleDeclineInvite(e, n.id, n.referenceId!)}
-                                    disabled={processingInviteId === n.id}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold text-[11px] transition disabled:opacity-50"
-                                  >
-                                    <X className="w-3 h-3" />
-                                    Decline
-                                  </button>
-                                </div>
-                              )}
-                            </div>
+                        <div className="flex items-center gap-2">
+                          {unreadCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => markAllAsRead()}
+                              className="text-[11px] font-semibold text-primary hover:text-primary/80 hover:underline transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              Mark all as read
+                            </button>
+                          )}
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/60 whitespace-nowrap">
+                            {unreadCount} unread
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex-1 max-h-72 overflow-y-auto space-y-1.5 py-1.5">
+                        {notifications.length === 0 ? (
+                          <div className="py-8 text-center">
+                            <Bell className="w-6 h-6 text-slate-300 mx-auto mb-1.5" />
+                            <p className="text-xs text-slate-500 font-medium">No notifications yet</p>
                           </div>
-                        ))
-                      )}
+                        ) : (
+                          notifications.slice(0, 10).map((n) => (
+                            <div
+                              key={n.id}
+                              onClick={() => !n.isRead && markAsRead(n.id)}
+                              className={`p-2.5 rounded-xl text-xs transition flex items-start gap-2.5 ${
+                                n.isRead
+                                  ? 'text-slate-500 hover:bg-slate-50 cursor-pointer'
+                                  : 'bg-indigo-50/70 text-slate-800 font-medium border border-indigo-100/80 cursor-pointer'
+                              }`}
+                            >
+                              {!n.isRead && (
+                                <span className="w-2 h-2 rounded-full bg-primary shrink-0 mt-1" />
+                              )}
+                              <div className="flex-1 min-w-0">
+                                <p className="leading-snug break-words">{n.message}</p>
+                                <span className="text-[10px] text-slate-400 mt-1 block">{formatDate(n.createdAt)}</span>
+                                {n.type === 'GROUP_INVITATION' && n.referenceId && !n.isRead && (
+                                  <div className="mt-2 flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                                    <button
+                                      onClick={(e) => handleAcceptInvite(e, n.id, n.referenceId!)}
+                                      disabled={processingInviteId === n.id}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] shadow-sm transition disabled:opacity-50"
+                                    >
+                                      <Check className="w-3 h-3" />
+                                      Accept
+                                    </button>
+                                    <button
+                                      onClick={(e) => handleDeclineInvite(e, n.id, n.referenceId!)}
+                                      disabled={processingInviteId === n.id}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold text-[11px] transition disabled:opacity-50"
+                                    >
+                                      <X className="w-3 h-3" />
+                                      Decline
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
                     </div>
-                  </div>
+                  </>
                 )}
               </div>
 
               <div className="relative" ref={userMenuRef}>
                 <button
                   onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
-                  className="flex items-center space-x-2 p-1.5 rounded-xl hover:bg-slate-100 transition"
+                  className="flex items-center gap-1.5 p-1 sm:p-1.5 rounded-xl hover:bg-slate-100 transition"
+                  aria-label="Account menu"
+                  aria-expanded={isUserMenuOpen}
                 >
                   <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white font-bold flex items-center justify-center text-sm shadow-sm shadow-indigo-500/20">
                     {user.fullName.charAt(0).toUpperCase()}
                   </div>
-                  {user.cefrLevel && <CefrBadge level={user.cefrLevel} size="sm" />}
+                  {user.cefrLevel && (
+                    <span className="hidden sm:inline-flex">
+                      <CefrBadge level={user.cefrLevel} size="sm" />
+                    </span>
+                  )}
                 </button>
 
                 {isUserMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-1.5rem)] overflow-hidden bg-white/95 backdrop-blur-xl rounded-2xl shadow-xl border border-slate-200/90 ring-1 ring-slate-900/5 p-2.5 pt-3 animate-in fade-in zoom-in-95 duration-150 z-50">
+                  <div className="fixed inset-x-3 top-16 sm:inset-x-auto sm:top-full sm:absolute sm:right-0 sm:mt-2 sm:w-64 max-w-[calc(100dvw-1.5rem)] max-h-[calc(100dvh-5.5rem)] overflow-y-auto bg-white rounded-2xl shadow-xl border border-slate-200/90 ring-1 ring-slate-900/5 p-2.5 pt-3 animate-in fade-in zoom-in-95 duration-150 z-50">
                     <div className="px-3 py-2 border-b border-slate-100">
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-sm font-bold text-slate-900 truncate">{user.fullName}</p>
@@ -476,23 +504,24 @@ export const Navbar: React.FC = () => {
 
               <button
                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                className="md:hidden p-2 rounded-xl text-slate-600 hover:bg-slate-100"
+                className="md:hidden p-1.5 sm:p-2 rounded-xl text-slate-600 hover:bg-slate-100"
+                aria-label="Toggle navigation menu"
               >
                 {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
               </button>
             </div>
           ) : (
-            <div className="flex items-center space-x-2 sm:space-x-3">
+            <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
               <TranslatorDropdown />
               <Link
                 to="/login"
-                className="text-sm font-semibold text-slate-700 hover:text-primary transition px-3 py-2"
+                className="text-xs sm:text-sm font-semibold text-slate-700 hover:text-primary transition px-2 sm:px-3 py-1.5 sm:py-2 whitespace-nowrap"
               >
                 Sign In
               </Link>
               <Link
                 to="/login?register=true"
-                className="text-sm font-semibold text-white bg-primary hover:bg-primary-hover px-4 py-2 rounded-xl transition shadow-sm"
+                className="text-xs sm:text-sm font-semibold text-white bg-primary hover:bg-primary-hover px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl transition shadow-sm whitespace-nowrap"
               >
                 Get Started
               </Link>

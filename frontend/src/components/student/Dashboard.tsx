@@ -490,7 +490,7 @@ export const Dashboard: React.FC = () => {
                   <div className="w-full bg-slate-100 rounded-full h-1.5">
                     <div
                       className="bg-rose-500 h-1.5 rounded-full"
-                      style={{ width: `${Math.round(gap.masteryScore * 100)}%` }}
+                      style={{ width: `${Math.min(100, Math.max(0, Math.round(gap.masteryScore * 100)))}%` }}
                     />
                   </div>
                 </div>

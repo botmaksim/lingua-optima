@@ -38,10 +38,14 @@ const AppContent: React.FC = () => {
   const { toasts, removeToast } = useNotificationStore();
 
   return (
-    <div className="flex flex-col min-h-screen bg-surface">
+    <div className="flex flex-col min-h-screen min-h-dvh bg-surface">
       <Navbar />
 
-      <div className="fixed top-20 right-4 sm:right-6 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none">
+      <div
+        role="region"
+        aria-label="Notifications"
+        className="fixed top-20 inset-x-3 sm:inset-x-auto sm:right-6 z-50 flex flex-col gap-2.5 sm:w-full sm:max-w-sm max-w-[calc(100dvw-1.5rem)] pointer-events-none"
+      >
         {toasts.map((toast) => (
           <div key={toast.id} className="pointer-events-auto">
             <Toast

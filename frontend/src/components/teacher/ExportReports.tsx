@@ -446,7 +446,7 @@ export const ExportReports: React.FC = () => {
                 }`}
               >
                 <BookOpen className="w-4 h-4" />
-                <span>Homework Assignments · {previewData.homeworkReports.length}</span>
+                <span>Homework Assignments · {(previewData.homeworkReports || []).length}</span>
               </button>
 
               <button
@@ -459,21 +459,21 @@ export const ExportReports: React.FC = () => {
                 }`}
               >
                 <Users className="w-4 h-4" />
-                <span>Student Roster · {previewData.studentSummaries.length}</span>
+                <span>Student Roster · {(previewData.studentSummaries || []).length}</span>
               </button>
             </div>
 
             {/* Tab 1: Detailed Homework Assignments Breakdown */}
             {activeTab === 'homeworks' && (
               <div className="space-y-6">
-                {previewData.homeworkReports.length === 0 ? (
+                {(previewData.homeworkReports || []).length === 0 ? (
                   <div className="p-8 text-center rounded-2xl bg-slate-50/60 border border-dashed border-slate-200 text-xs text-slate-400 space-y-2">
                     <BookOpen className="w-8 h-8 text-slate-300 mx-auto" />
                     <p className="font-semibold text-slate-600">No homework assignments yet</p>
                     <p>Assign tasks to this cohort from the "Configure Task" panel to track student completion.</p>
                   </div>
                 ) : (
-                  previewData.homeworkReports.map((hw, idx) => (
+                  (previewData.homeworkReports || []).map((hw, idx) => (
                     <div
                       key={hw.taskId || `hw-${idx}`}
                       className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs space-y-3"
@@ -520,7 +520,7 @@ export const ExportReports: React.FC = () => {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-50">
-                            {hw.studentResults.map((res) => {
+                            {(hw.studentResults || []).map((res) => {
                               let statusBadge = (
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
                                   {res.status}
@@ -618,7 +618,7 @@ export const ExportReports: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {previewData.studentSummaries.map((s) => (
+                    {(previewData.studentSummaries || []).map((s) => (
                       <tr key={s.studentId} className="hover:bg-slate-50/60 transition">
                         <td className="py-3 px-3.5 font-bold text-slate-800">{s.studentName}</td>
                         <td className="py-3 px-3.5 text-slate-500 font-mono text-xs">{s.email}</td>
