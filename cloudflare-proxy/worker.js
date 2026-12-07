@@ -80,9 +80,11 @@ const BASE_CATALOG = {
     ],
   },
   GEMINI: {
-    defaultModel: "gemini-3.8-flash",
+    defaultModel: "gemini-3.5-flash",
     docsUrl: "https://ai.google.dev/gemini-api/docs/models",
     models: [
+      { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash", badge: "Recommended Default" },
+      { id: "gemini-flash-latest", label: "Gemini Flash (Latest Stable)", badge: "Evergreen Stable" },
       { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", badge: "Latest 3.8 Flagship" },
       { id: "gemini-3.8-live-extended-thinking", label: "Gemini 3.8 Extended Thinking", badge: "Deep Reasoning" },
       { id: "gemini-3.8-live", label: "Gemini 3.8 Live", badge: "Low-Latency" },
@@ -347,10 +349,11 @@ export default {
     headers.delete("x-real-ip");
     headers.delete("x-forwarded-for");
 
+    const hasBody = request.method !== "GET" && request.method !== "HEAD";
     const modifiedRequest = new Request(targetUrl, {
       method: request.method,
       headers: headers,
-      body: request.body,
+      body: hasBody ? request.body : undefined,
       redirect: "follow",
     });
 

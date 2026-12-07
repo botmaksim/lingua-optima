@@ -94,8 +94,8 @@ export const ConfigureTask: React.FC = () => {
   const [totalPoints, setTotalPoints] = useState<number>(100);
   const [dueDate, setDueDate] = useState<string>('');
   const [maxAttempts, setMaxAttempts] = useState<number>(1);
-  const [provider, setProvider] = useState<AIProviderType>('OPENROUTER');
-  const [modelName, setModelName] = useState<string>(getDefaultModelForProvider('OPENROUTER'));
+  const [provider, setProvider] = useState<AIProviderType>('GEMINI');
+  const [modelName, setModelName] = useState<string>(getDefaultModelForProvider('GEMINI'));
   const [aiEngineMode, setAiEngineMode] = useState<'PLATFORM' | 'BYOK'>('PLATFORM');
   const [savedKeys, setSavedKeys] = useState<ApiKeyItem[]>([]);
   const [ecoMode, setEcoMode] = useState<boolean>(false);
@@ -1336,8 +1336,8 @@ export const ConfigureTask: React.FC = () => {
                       type="button"
                       onClick={() => {
                         setAiEngineMode('PLATFORM');
-                        setProvider('OPENROUTER');
-                        setModelName(getDefaultModelForProvider('OPENROUTER'));
+                        setProvider('GEMINI');
+                        setModelName(getDefaultModelForProvider('GEMINI'));
                       }}
                       className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition ${
                         aiEngineMode === 'PLATFORM'
@@ -1346,7 +1346,7 @@ export const ConfigureTask: React.FC = () => {
                       }`}
                     >
                       <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                      <span>Platform AI (OpenRouter Free)</span>
+                      <span>Platform AI (Gemini)</span>
                     </button>
                     <button
                       type="button"
@@ -1376,7 +1376,7 @@ export const ConfigureTask: React.FC = () => {
                         <Cpu className="w-4 h-4" />
                       </div>
                       <div>
-                        <span className="text-xs font-bold text-slate-800">OpenRouter (Nvidia Nemotron 3.5 Lightning Free)</span>
+                        <span className="text-xs font-bold text-slate-800">Google Gemini (Gemini 3.5 Flash)</span>
                         <span className="text-[11px] text-slate-500 block">Fast, reliable educator generation included out-of-the-box in your tier</span>
                       </div>
                     </div>
