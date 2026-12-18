@@ -27,6 +27,7 @@ __pycache__/
 
 # Environment
 .env
+local.properties
 .env.local
 .env.*.local
 !.env.example

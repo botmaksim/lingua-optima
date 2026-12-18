@@ -27,11 +27,32 @@ jobs:
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
+      - name: Build & Test Shared Client Core with JaCoCo Verification (99%+ Coverage)
+        working-directory: ./shared-client
+        run: |
+          chmod +x gradlew
+          ./gradlew test jacocoTestCoverageVerification
+
       - name: Build & Test Backend with JaCoCo Verification (99%+ Coverage)
         working-directory: ./backend
         run: |
           chmod +x gradlew
           ./gradlew test jacocoTestCoverageVerification
+
+      - name: Build & Test Desktop Swing Client with JaCoCo Verification (99%+ Coverage)
+        working-directory: ./desktop
+        run: |
+          chmod +x gradlew
+          ./gradlew test jacocoTestCoverageVerification fatJar -Djava.awt.headless=true
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build & Test Mobile Android Kotlin Client (99%+ Line & Core Coverage)
+        working-directory: ./mobile
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:jacocoTestCoverageVerification :app:jacocoCoreCoverageVerification :app:assembleDebug
 
       - name: Install, Test & Build Frontend
         working-directory: ./frontend
@@ -39,6 +60,9 @@ jobs:
           npm ci
           npm run test
           npm run build
+
+      - name: Test Deployer Automation Control Plane
+        run: python3 -m unittest discover -s deployer -p "test_*.py"
 
   docker-build:
     needs: build-and-test

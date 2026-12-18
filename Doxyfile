@@ -5,13 +5,13 @@ OUTPUT_DIRECTORY       = docs/generated
 CREATE_SUBDIRS         = NO
 OUTPUT_LANGUAGE        = English
 
-INPUT                  = README.md docs/README.md docs/BACKEND.md docs/FRONTEND.md docs/AI_INTEGRATION.md docs/DEVOPS.md cloudflare-proxy/README.md cloudflare-proxy/worker.js backend/src/main/java backend/src/test/java backend/src/main/resources/db/migration frontend/src frontend/vite.config.ts frontend/public/sw.js
+INPUT                  = README.md docs/README.md docs/SHARED_CLIENT.md docs/BACKEND.md docs/FRONTEND.md docs/DESKTOP.md docs/MOBILE.md docs/AUDIT_LOGGING.md docs/AI_INTEGRATION.md docs/DEVOPS.md cloudflare-proxy/README.md cloudflare-proxy/worker.js backend/src/main/java backend/src/test/java backend/src/main/resources/db/migration shared-client/src/main/java shared-client/src/test/java desktop/src/main/java desktop/src/test/java mobile/app/src/main/java mobile/app/src/test/java frontend/src frontend/vite.config.ts frontend/public/sw.js
 USE_MDFILE_AS_MAINPAGE = docs/README.md
 HTML_EXTRA_FILES       = docs/presentation.html docs/qr_code.png docs/qr_code.svg docs/mermaid.min.js
 HTML_FOOTER            = docs/doxygen_footer.html
 RECURSIVE              = YES
-FILE_PATTERNS          = *.java *.ts *.tsx *.js *.sql *.md
-EXTENSION_MAPPING      = ts=Javascript tsx=Javascript js=Javascript sql=C
+FILE_PATTERNS          = *.java *.kt *.ts *.tsx *.js *.sql *.md
+EXTENSION_MAPPING      = ts=Javascript tsx=Javascript js=Javascript sql=C kt=Java
 
 EXTRACT_ALL            = YES
 EXTRACT_PRIVATE        = YES

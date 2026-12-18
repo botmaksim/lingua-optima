@@ -1,0 +1,6 @@
+/**
+ * @file settings.gradle
+ * @brief Standalone Gradle settings for the shared-client multi-platform Java 17 core library.
+ */
+
+rootProject.name = 'lingua-optima-shared-client'

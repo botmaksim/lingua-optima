@@ -9,13 +9,16 @@
 | Documentation Section | Link | Description |
 |---|---|---|
 | **Main Overview (README)** | [README.md](./README.md) | Architecture, tech stack, database, REST API, and security |
-| **Action Audit & Tracing** | [AUDIT_LOGGING.md](./AUDIT_LOGGING.md) | Structured JSON action audit logging, SLF4J MDC correlation tracing, and security events |
+| **Shared Client Core** | [SHARED_CLIENT.md](./SHARED_CLIENT.md) | Shared Java 17 domain DTOs, OkHttp REST/SSE client, phonetics, solver, and analytics |
 | **Backend Specification** | [BACKEND.md](./BACKEND.md) | All controllers, services, repositories, DTOs, migrations, and exceptions |
 | **Frontend Specification** | [FRONTEND.md](./FRONTEND.md) | React components, Zustand stores, hooks, routing, and design system |
+| **Desktop Swing Client** | [DESKTOP.md](./DESKTOP.md) | Java 21 Swing desktop workstation, panels, fat JAR build, and test verification |
+| **Mobile Android Client** | [MOBILE.md](./MOBILE.md) | Native Android / Kotlin Jetpack Compose Material 3 app, offline queue, and APK build |
+| **Action Audit & Tracing** | [AUDIT_LOGGING.md](./AUDIT_LOGGING.md) | Structured JSON action audit logging, SLF4J MDC correlation tracing, and security events |
 | **AI & OCR Integration** | [AI_INTEGRATION.md](./AI_INTEGRATION.md) | Fallback chain (Groq, Gemini, BYOK), prompts, Zero-Retention OCR, and CAT |
 | **DevOps & Deployment** | [DEVOPS.md](./DEVOPS.md) | Docker Compose, Nginx, CI/CD, `.env` environment variables, and monitoring |
 | **Interactive Presentation** | [presentation.html](presentation.html) | Full interactive project presentation (Pitch Deck & Architecture) |
-| **Doxygen API Reference** | [index.html](index.html) | Compiled Doxygen documentation covering all classes and methods |
+| **Doxygen API Reference** | [index.html](index.html) | Compiled Doxygen documentation covering all modules and classes |
 
 ---
 
@@ -83,11 +86,13 @@
 
 ```mermaid
 flowchart LR
-    subgraph FE ["Frontend"]
-        React["React + TypeScript"]
-        TW["Tailwind CSS"]
-        Vite["Vite"]
-        PWA["PWA (Service Worker)"]
+    subgraph CLIENTS ["Multi-Platform Clients"]
+        React["Web: React 18 + TS PWA"]
+        Swing["Desktop: Java 21 Swing"]
+        Android["Mobile: Android Kotlin + Compose"]
+        Shared["Shared Client Core (Java 17)"]
+        Swing --> Shared
+        Android --> Shared
     end
 
     subgraph BE ["Backend"]
@@ -108,7 +113,8 @@ flowchart LR
         RD["Redis 7"]
     end
 
-    FE <-->|"REST + SSE"| BE
+    React <-->|"REST + SSE"| BE
+    Shared <-->|"OkHttp REST + SSE"| BE
     BE <-->|"JPA"| PG
     BE <-->|"Lettuce"| RD
     BE <-->|"REST"| Groq
@@ -122,7 +128,12 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    Client["Browser (React PWA)"]
+    WebClient["Web Browser (React PWA)"]
+    DesktopClient["Desktop App (Java Swing)"]
+    MobileClient["Mobile App (Android Kotlin)"]
+    SharedCore["Shared Client Core (Java 17)\nDTOs · REST/SSE · Solver · Phonetics"]
+    DesktopClient --> SharedCore
+    MobileClient --> SharedCore
     
     subgraph Backend ["Java Spring Boot"]
         Controllers["12 REST Controllers"]
@@ -143,7 +154,8 @@ flowchart TD
         TESS["Tesseract OCR\n(in Docker)"]
     end
 
-    Client <-->|HTTPS| Controllers
+    WebClient <-->|HTTPS| Controllers
+    SharedCore <-->|HTTPS| Controllers
     Controllers --> Services
     Services --> Repos
     Repos --> PG
@@ -161,17 +173,24 @@ flowchart TD
 
 ```text
 lingua_optima/
-├── presentation.html                  — Interactive project presentation
 ├── docker-compose.yml                 — PostgreSQL + Redis + Backend + Frontend
 ├── .env.example                       — Environment variables template
-├── .github/workflows/ci.yml           — CI/CD pipeline
+├── .github/workflows/ci.yml           — CI/CD pipeline (all 5 modules)
 │
 ├── docs/                              — Documentation
+│   ├── presentation.html              — Interactive project presentation
 │   ├── README.md                      — Master document (THIS FILE)
+│   ├── SHARED_CLIENT.md               — Shared Java 17 core specification
 │   ├── BACKEND.md                     — Backend specification
 │   ├── FRONTEND.md                    — Frontend specification
+│   ├── DESKTOP.md                     — Java Swing Desktop specification
+│   ├── MOBILE.md                      — Android Kotlin Mobile specification
 │   ├── AI_INTEGRATION.md              — AI providers, prompts, OCR, and CAT
 │   └── DEVOPS.md                      — Docker, CI/CD, and deployment
+│
+├── shared-client/                     — Shared Java 17 Core Library
+├── desktop/                           — Java 21 Swing Desktop Client
+├── mobile/                            — Android / Kotlin Jetpack Compose App
 │
 ├── backend/                           — Java Spring Boot 3
 │   ├── build.gradle
@@ -916,11 +935,15 @@ Lingua Optima supports the complete 6-level Common European Framework of Referen
 |---|---|---|
 | [Interactive Project Presentation (Pitch Deck)](presentation.html) | HTML | Interactive presentation of the concept, business model, UI/UX, and system architecture |
 | [README.md (Main Document)](./README.md) | Markdown | Master index, general guide, and consolidated system specification |
+| [SHARED_CLIENT.md](./SHARED_CLIENT.md) | Markdown | Shared Java 17 domain DTOs, OkHttp REST/SSE transport, phonetics, and analytics |
 | [BACKEND.md](./BACKEND.md) | Markdown | Detailed breakdown of all Java classes, complete REST API table, ERD, Redis, CRON jobs, and exceptions |
 | [FRONTEND.md](./FRONTEND.md) | Markdown | React components, custom hooks, Zustand stores, routing, PWA, and design system |
+| [DESKTOP.md](./DESKTOP.md) | Markdown | Java 21 Swing desktop workstation, panels, fat JAR build, and headless verification |
+| [MOBILE.md](./MOBILE.md) | Markdown | Native Android / Kotlin Jetpack Compose Material 3 app, offline queue, and APK build |
+| [AUDIT_LOGGING.md](./AUDIT_LOGGING.md) | Markdown | Structured JSON action audit logging, SLF4J MDC request tracing, and security events |
 | [AI_INTEGRATION.md](./AI_INTEGRATION.md) | Markdown | AI providers, prompt templates, fallback chain, caching, OCR pipeline, and CAT algorithm |
 | [DEVOPS.md](./DEVOPS.md) | Markdown | Docker Compose, Dockerfiles, CI/CD, Flyway migrations, monitoring, and security checklist |
-| [Doxygen Generated API Reference](index.html) | HTML (Doxygen) | Automatically compiled Doxygen reference for all packages, classes, and functions |
+| [Doxygen Generated API Reference](index.html) | HTML (Doxygen) | Automatically compiled Doxygen reference for all modules, classes, and functions |
 
 ---
 

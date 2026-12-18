@@ -1,0 +1,9 @@
+/**
+ * @file settings.gradle
+ * @brief Gradle multi-project settings reusing shared-client directly in the Java Swing Desktop client.
+ */
+
+rootProject.name = 'lingua-optima-desktop'
+
+include ':shared-client'
+project(':shared-client').projectDir = file('../shared-client')

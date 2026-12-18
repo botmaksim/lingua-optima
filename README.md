@@ -6,10 +6,12 @@
 [![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.3.4-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
 [![React](https://img.shields.io/badge/React-18.3-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Desktop Swing](https://img.shields.io/badge/Desktop-Java_21_Swing-E76F00?style=for-the-badge&logo=openjdk&logoColor=white)](./docs/DESKTOP.md)
+[![Android Kotlin](https://img.shields.io/badge/Mobile-Android_Kotlin_Compose-3DDC84?style=for-the-badge&logo=android&logoColor=black)](./docs/MOBILE.md)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Redis](https://img.shields.io/badge/Redis-7-DC382D?style=for-the-badge&logo=redis&logoColor=white)](https://redis.io/)
 [![Docker](https://img.shields.io/badge/Docker_Compose-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
-[![JaCoCo Coverage](https://img.shields.io/badge/JaCoCo-99.5%25_Lines_%7C_99.0%25_Instr-brightgreen?style=for-the-badge&logo=codecov&logoColor=white)](./docs/BACKEND.md)
+[![JaCoCo Coverage](https://img.shields.io/badge/JaCoCo-99%25%2B_Verified-brightgreen?style=for-the-badge&logo=codecov&logoColor=white)](./docs/BACKEND.md)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](./LICENSE)
 
 **An enterprise-grade, interactive learning and assessment platform for mastering the English language across the entire CEFR continuum (A1–C2).**  
@@ -29,24 +31,34 @@ Featuring AI-driven task generation, essay grading aligned with IELTS/CEFR rubri
 | Document | Link | Core Focus |
 |---|---|---|
 | **Master Architecture** | [`docs/README.md`](./docs/README.md) | Full system specification, database ERD, complete REST API table, and security design |
-| **Action Audit & Logging** | [`docs/AUDIT_LOGGING.md`](./docs/AUDIT_LOGGING.md) | Structured JSON action audit logging, SLF4J MDC request tracing, and security events |
+| **Shared Client Core** | [`docs/SHARED_CLIENT.md`](./docs/SHARED_CLIENT.md) | Shared Java 17 domain DTOs, OkHttp REST/SSE client, phonetics, solver, and analytics |
 | **Backend Specification** | [`docs/BACKEND.md`](./docs/BACKEND.md) | Java 21 / Spring Boot 3 architecture, all controllers, services, repositories, and migrations |
 | **Frontend Specification** | [`docs/FRONTEND.md`](./docs/FRONTEND.md) | React 18 + TypeScript + Vite PWA architecture, components, Zustand stores, and routing |
+| **Desktop Swing Client** | [`docs/DESKTOP.md`](./docs/DESKTOP.md) | Cross-platform Java 21 Swing desktop workstation, panels, fat JAR packaging, and coverage |
+| **Mobile Android Client** | [`docs/MOBILE.md`](./docs/MOBILE.md) | Native Android / Kotlin Jetpack Compose Material 3 app, offline queue, and SpeechRecognizer |
+| **Action Audit & Logging** | [`docs/AUDIT_LOGGING.md`](./docs/AUDIT_LOGGING.md) | Structured JSON action audit logging, SLF4J MDC request tracing, and security events |
 | **AI & OCR Integration** | [`docs/AI_INTEGRATION.md`](./docs/AI_INTEGRATION.md) | Model selection, live sync, Cloudflare Edge proxy, RAM OCR pipeline, and CAT algorithm |
 | **Cloudflare Edge AI Proxy** | [`cloudflare-proxy/README.md`](./cloudflare-proxy/README.md) | Cloudflare Worker (`worker.js`) reverse-proxy, live vendor model scraper, and routing |
 | **DevOps & Infrastructure** | [`docs/DEVOPS.md`](./docs/DEVOPS.md) | Docker Compose, Nginx, Cloudflare Tunnel, GitHub Actions CI/CD, and `.env` guide |
 | **Interactive Presentation** | [`docs/presentation.html`](./docs/presentation.html) | Interactive pitch deck, architecture flowcharts, and system walkthrough |
-| **Doxygen Reference (HTML)** | [`docs/generated/html/index.html`](./docs/generated/html/index.html) | Auto-generated Doxygen API reference covering all backend and frontend classes |
+| **Doxygen Reference (HTML)** | [`docs/generated/html/index.html`](./docs/generated/html/index.html) | Auto-generated Doxygen API reference covering backend, shared client, web, desktop, and mobile |
 
 ---
 
 ## High-Level System Architecture
 
 ```
-                          [ Web Browser / Mobile PWA ]
-                                       │
-                    HTTPS / TLS (X-Request-Id, X-Device-Id)
-                                       ▼
+   [ React 18 PWA ]          [ Java Swing Desktop ]       [ Android / Kotlin App ]
+          │                             │                             │
+          │                             └──────────┬──────────────────┘
+          │                                        ▼
+          │                           ┌─────────────────────────┐
+          │                           │  Shared Client Core     │
+          │                           │  (Java 17 DTO/REST/SSE) │
+          │                           └────────────┬────────────┘
+          │ HTTPS / TLS (X-Request-Id)             │
+          └──────────────────────┬─────────────────┘
+                                 ▼
                        ┌───────────────────────────────┐
                        │       Nginx Reverse Proxy     │
                        └───────────────┬───────────────┘
@@ -261,17 +273,25 @@ docker compose up --build -d
 - **Actuator Health**: `http://localhost:8080/actuator/health`
 - **Adminer DB Interface**: `http://localhost:8081`
 
-### 2. Local Backend Testing & JaCoCo Verification
+### 2. Local Shared Client, Backend, Desktop & Mobile Verification
 ```bash
-cd backend
-# Runs 483 unit and slice tests, verifies >=99% instructions and >=99% line coverage
-./gradlew test jacocoTestCoverageVerification
+# Shared Client Core (Java 17 DTOs, REST/SSE, solver, phonetics — >=99% line & instruction coverage)
+cd shared-client && ./gradlew test jacocoTestCoverageVerification
+
+# Backend REST API (Spring Boot 3 + Java 21 — >=99% line & instruction coverage)
+cd ../backend && ./gradlew test jacocoTestCoverageVerification
+
+# Java Swing Desktop Client (>=99% line & instruction coverage + self-contained fat JAR)
+cd ../desktop && ./gradlew test jacocoTestCoverageVerification fatJar
+
+# Android / Kotlin Mobile App (>=99% line & core instruction coverage + Debug APK)
+cd ../mobile && ./gradlew :app:jacocoTestCoverageVerification :app:jacocoCoreCoverageVerification :app:assembleDebug
 ```
 
 ### 3. Local Frontend Testing & Production Build
 ```bash
 cd frontend
-# Runs 89 Vitest unit tests and builds optimized production bundles with code splitting
+# Runs Vitest unit tests and builds optimized production bundles with code splitting
 npm install
 npm test
 npm run build
@@ -279,7 +299,7 @@ npm run build
 
 ### 4. Interactive Documentation Generation (Doxygen & Javadoc)
 ```bash
-# Generate full project documentation (Backend + Frontend + Markdown)
+# Generate full project documentation (Backend + Shared Client + Web + Desktop + Mobile + Markdown)
 doxygen Doxyfile
 
 # Generate Java API documentation
@@ -328,23 +348,35 @@ lingua_optima/
 │   └── README.md                  # Proxy deployment guide
 ├── deployer/                      # Standalone Python deployment server & monitoring UI
 │   ├── server.py                  # HTTP server, Docker runner, SSE log streamer
-│   ├── test_deployer.py           # Subsystem test suite (8/8 OK)
+│   ├── test_deployer.py           # Subsystem test suite
 │   └── lingua-deployer.service    # Systemd unit file for autostart
-├── backend/                       # Spring Boot 3 + Java 21 REST API
+├── shared-client/                 # Shared Java 17 domain DTOs, OkHttp REST/SSE client, solver, phonetics (>=99% JaCoCo)
+│   ├── src/main/java/             # Reusable engine shared across Desktop Swing & Android Kotlin
+│   └── src/test/java/             # Domain, serialization, phonetic alignment & network unit suites
+├── backend/                       # Spring Boot 3 + Java 21 REST API (standalone Docker build context)
 │   ├── src/main/java/             # Controllers, Services, Repositories, Domain, Config
 │   ├── src/main/resources/        # application.yml, logback-spring.xml, Flyway migrations, pronunciation_packs.json
-│   └── src/test/java/             # 483 unit & slice tests, 99.5% lines | 99.0% instructions
+│   └── src/test/java/             # Unit & slice tests (>=99% lines & instructions)
+├── desktop/                       # Java 21 Swing Desktop Workstation (>=99% JaCoCo + fatJar)
+│   ├── src/main/java/             # Auth, Student/Educator workspaces, Card Focus Solver, OCR & Speaking Lab
+│   └── src/test/java/             # Headless Swing UI & panel workflow test suites
+├── mobile/                        # Android / Kotlin Jetpack Compose Material 3 App (:shared-client + Debug APK)
+│   ├── app/src/main/java/         # ViewModel, Material 3 Compose screens, SpeechRecognizer, SharedPreferences persistence
+│   └── app/src/test/java/         # Robolectric + Compose UI tests (>=99% app lines & core instructions)
 ├── frontend/                      # React 18 + TypeScript + Vite PWA (Route-based Code Splitting)
 │   ├── src/components/            # Student, Teacher, Auth, and Common UI components
 │   ├── src/pages/                 # Landing, Dashboards, Privacy Policy, Terms, Help Center
 │   ├── src/store/                 # Zustand state stores (auth, task, ui, notification)
-│   └── src/test/                  # 89 Vitest unit and component tests
+│   └── src/test/                  # Vitest unit and component tests
 ├── scripts/                       # Curriculum seeding & vocabulary enrichment scripts
 ├── docs/                          # In-depth architectural specifications
 │   ├── presentation.html          # Interactive Project Presentation (Pitch Deck)
-│   ├── AUDIT_LOGGING.md           # Structured Action Audit & Distributed Tracing
+│   ├── SHARED_CLIENT.md           # Shared Java 17 Core architecture & reuse boundary
 │   ├── BACKEND.md                 # Backend engineering specification
 │   ├── FRONTEND.md                # Frontend engineering specification
+│   ├── DESKTOP.md                 # Java Swing Desktop workstation specification
+│   ├── MOBILE.md                  # Android Kotlin Jetpack Compose specification
+│   ├── AUDIT_LOGGING.md           # Structured Action Audit & Distributed Tracing
 │   ├── AI_INTEGRATION.md          # Multi-model routing & Zero-Retention OCR
 │   ├── DEVOPS.md                  # Infrastructure, Docker, Nginx, and deployment
 │   └── README.md                  # Master architecture and API reference table
