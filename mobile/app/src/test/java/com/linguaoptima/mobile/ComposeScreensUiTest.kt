@@ -334,13 +334,26 @@ class ComposeScreensUiTest {
             id = "u1"; fullName = "Alex"; displayAlias = "AlexV"; cefrLevel = CefrLevel.B2; role = Role.TEACHER
         }
         val group = GroupSummary().apply { id = "g1"; name = "B2 Cohort"; studentCount = 1; students = listOf(sampleUser) }
+        val studentUser = UserProfile().apply {
+            id = "u2"; fullName = "Sam"; displayAlias = "SamS"; cefrLevel = CefrLevel.B1; role = Role.STUDENT
+        }
         val sub = SubmissionResult().apply {
-            id = "s1"; studentName = "Alex"; grammarTopic = "Essay"; score = 88.0; effectiveScore = 90.0
+            id = "s1"; studentName = "Alex"; grammarTopic = "Essay"; score = 88.0; effectiveScore = 90.0; originalText = "he go"
             feedback = "Clear"; teacherComment = "Great"; providerUsed = "OPENROUTER"
             aiAnalysis = AiAnalysis().apply { summary = "Solid"; weaknesses = listOf("Articles") }
             items = listOf(SubmissionItem().apply { questionNumber = 1; sentence = "Q"; studentAnswer = "A"; correctAnswer = "A"; isCorrect = true; explanation = "OK" })
             corrections = listOf(SentenceCorrection().apply { original = "he go"; corrected = "he goes"; grammarRule = "SVA"; explanation = "3sg" })
         }
+        val resDone = StudentHomeworkResult().apply {
+            studentName = "Alex"; status = "GRADED"; score = 18.0; totalPoints = 20; percentage = 90.0; submissionId = "s1"; overrideScore = 90.0; isLate = false
+        }
+        val resPending = StudentHomeworkResult().apply {
+            studentName = "Mia"; status = "PENDING"; score = null; totalPoints = 20; submissionId = null
+        }
+        val hwReport = HomeworkReport().apply {
+            taskId = "t1"; grammarTopic = "Essay"; totalPoints = 20; studentResults = listOf(resDone, resPending)
+        }
+        val grpReport = GroupReport().apply { groupName = "B2 Cohort"; homeworkReports = listOf(hwReport) }
         val prog = ProgressEntry().apply { grammarTopic = "Modals"; masteryScore = 0.65; totalAttempts = 5; errorCount = 2 }
         val leader = LeaderboardEntry().apply { rank = 1; displayAlias = "AlexV"; cefrLevel = CefrLevel.B2; completedTasks = 4; totalTasks = 5; averageScore = 90.0; weeklyScore = 200.0 }
         val curr = CustomCurriculumItem().apply { id = "c1"; title = "Rule"; content = "Use therefore" }
@@ -353,6 +366,7 @@ class ComposeScreensUiTest {
             subscription = SubscriptionInfo().apply { tier = SubscriptionTier.EDUCATOR },
             groups = listOf(group),
             selectedGroup = group,
+            groupReport = grpReport,
             progress = listOf(prog),
             leaderboard = listOf(leader),
             teacherSubmissions = listOf(sub),
@@ -376,9 +390,11 @@ class ComposeScreensUiTest {
                         SectionCard { androidx.compose.material3.Text("Card") }
                         ProgressAndLeaderboardScreen(fullState, viewModel)
                     }
-                    1 -> ReviewScreen(fullState)
+                    1 -> ReviewScreen(fullState, viewModel)
                     2 -> TeacherPortalScreen(fullState, viewModel)
-                    else -> ProfileAndAlertsScreen(fullState, viewModel)
+                    3 -> ProfileAndAlertsScreen(fullState, viewModel)
+                    4 -> ReviewScreen(fullState.copy(user = studentUser), viewModel)
+                    else -> TeacherPortalScreen(fullState.copy(groupReport = null), viewModel)
                 }
             }
         }
@@ -389,12 +405,17 @@ class ComposeScreensUiTest {
         step.intValue = 1
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Essay").assertIsDisplayed()
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Edit Q1 Answer"))
+        composeRule.onNodeWithText("Edit Q1 Answer").performScrollTo().performTextReplacement("Edited A")
+        clickLazy("Mark Incorrect")
+        clickLazy("Save Review Changes")
         composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Corrected: he goes"))
         tick.intValue++
         composeRule.waitForIdle()
 
         step.intValue = 2
         composeRule.waitForIdle()
+        clickLazy("Open & Edit")
         clickLazy("Remove")
         clickLazy("Export CSV")
         clickLazy("Inspect")
@@ -412,6 +433,14 @@ class ComposeScreensUiTest {
         clickLazy("Sign Out")
         tick.intValue++
         composeRule.waitForIdle()
+
+        step.intValue = 4
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Essay").assertIsDisplayed()
+
+        step.intValue = 5
+        composeRule.waitForIdle()
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Cohort Gradebook (Points by Task)"))
     }
 
     @Test

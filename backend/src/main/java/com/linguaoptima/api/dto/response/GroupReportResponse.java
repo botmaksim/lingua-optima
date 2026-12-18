@@ -138,5 +138,11 @@ public class GroupReportResponse {
         private String teacherComment;
         /** @brief Automated AI diagnostic evaluation feedback. */
         private String aiFeedback;
+        /** @brief Identifier of the student's latest submission for direct drill-down inspection. */
+        private UUID submissionId;
+        /** @brief Educator manual percentage override score when reviewed, otherwise null. */
+        private Double overrideScore;
+        /** @brief Flag indicating whether submission occurred after deadline. */
+        private Boolean isLate;
     }
 }

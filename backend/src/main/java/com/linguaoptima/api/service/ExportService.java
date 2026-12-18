@@ -229,10 +229,11 @@ public class ExportService {
                 .build());
         }
 
-        // Unique tasks
+        // Unique tasks scoped to cohort when explicit group_tasks links exist
         List<Task> uniqueTasks = allCohortAssignments.stream()
             .map(TaskAssignment::getTask)
             .filter(Objects::nonNull)
+            .filter(t -> groupTaskIds.isEmpty() || groupTaskIds.contains(t.getId()))
             .collect(Collectors.toMap(Task::getId, t -> t, (t1, t2) -> t1, LinkedHashMap::new))
             .values()
             .stream()
@@ -280,14 +281,21 @@ public class ExportService {
                             : pct;
                         String status = latestSub.getOverrideScore() != null ? "GRADED" : assignment.getStatus().name();
 
+                        boolean late = Boolean.TRUE.equals(latestSub.getIsLate())
+                            || (assignment.getDueDate() != null && latestSub.getSubmittedAt() != null
+                                && latestSub.getSubmittedAt().isAfter(assignment.getDueDate()));
+
                         results.add(GroupReportResponse.StudentHomeworkResultDto.builder()
                             .studentId(s.getId())
                             .studentName(studentDisplayName)
                             .email(s.getEmail())
+                            .submissionId(latestSub.getId())
                             .status(status)
                             .score(earnedPoints)
                             .totalPoints(maxPts)
                             .percentage(Math.round(pct * 10.0) / 10.0)
+                            .overrideScore(latestSub.getOverrideScore())
+                            .isLate(late)
                             .attemptsUsed(assignment.getAttemptsUsed())
                             .maxAttempts(assignment.getMaxAttempts())
                             .submittedAt(latestSub.getSubmittedAt())

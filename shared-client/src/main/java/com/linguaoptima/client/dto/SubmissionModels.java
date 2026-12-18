@@ -127,6 +127,7 @@ public final class SubmissionModels {
         public Double overrideScore;
         public String teacherComment;
         public String feedback;
+        public String originalText;
         public List<SentenceCorrection> corrections;
         public List<SubmissionItem> items;
     }

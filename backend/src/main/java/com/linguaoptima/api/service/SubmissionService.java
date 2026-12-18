@@ -465,6 +465,9 @@ public class SubmissionService {
         if (request.getTeacherComment() != null) {
             submission.setTeacherComment(request.getTeacherComment());
         }
+        if (request.getOriginalText() != null) {
+            submission.setStudentText(request.getOriginalText());
+        }
 
         Map<String, Object> feedbackMap = new LinkedHashMap<>();
         if (submission.getAiFeedback() != null && submission.getAiFeedback().trim().startsWith("{")) {
@@ -483,6 +486,7 @@ public class SubmissionService {
         }
         if (request.getItems() != null) {
             feedbackMap.put("items", request.getItems());
+            feedbackMap.put("teacherEditedItems", true);
         }
 
         if (!feedbackMap.isEmpty()) {
@@ -932,6 +936,7 @@ public class SubmissionService {
 
         Map<Integer, String> studentAnswers = parseStudentAnswers(studentText);
         Map<Integer, String> explanations = parseAnswerKeyExplanations(task.getAnswerKey());
+        boolean teacherEdited = aiItemsMap != null && aiItemsMap.containsKey(-1);
 
         for (TaskQuestion q : task.getQuestions()) {
             int qOrder = q.getQuestionOrder();
@@ -941,9 +946,12 @@ public class SubmissionService {
             String correctAns = q.getCorrectAnswer() != null ? q.getCorrectAnswer() : "";
 
             List<String> options = parseOptions(q.getOptionsJson());
-            boolean isMatch = !isSkipped && isAnswerMatching(studentAns, correctAns);
-
             SubmissionItemResponse aiItem = (aiItemsMap != null) ? aiItemsMap.get(qOrder) : null;
+            if (teacherEdited && aiItem != null && aiItem.getStudentAnswer() != null && !aiItem.getStudentAnswer().isBlank()) {
+                studentAns = aiItem.getStudentAnswer();
+                isSkipped = isSkippedAnswer(studentAns);
+            }
+            boolean isMatch = !isSkipped && isAnswerMatching(studentAns, correctAns);
             boolean isOpenEnded = options.isEmpty() || task.getType() == TaskType.REWRITE
                 || task.getType() == TaskType.OPEN_BRACKETS || task.getType() == TaskType.SHORT_ANSWER
                 || task.getType() == TaskType.READING;
@@ -964,7 +972,9 @@ public class SubmissionService {
                     || (studentText != null && studentText.startsWith("[SPEAKING_PRACTICE]"));
 
             boolean isCorrect;
-            if (isSpeaking) {
+            if (teacherEdited && aiItem != null) {
+                isCorrect = aiItem.isCorrect();
+            } else if (isSpeaking) {
                 String transcript = extractTranscript(studentText);
                 studentAns = !transcript.isBlank() ? transcript : (aiItem != null && aiItem.getStudentAnswer() != null ? aiItem.getStudentAnswer() : studentAns);
                 isCorrect = aiItem != null ? aiItem.isCorrect() : true;
@@ -1331,14 +1341,19 @@ public class SubmissionService {
         if (map.isEmpty() && aiFeedback != null && aiFeedback.trim().startsWith("{")) {
             try {
                 JsonNode root = objectMapper.readTree(aiFeedback);
+                if (root.path("teacherEditedItems").asBoolean(false)) {
+                    map.put(-1, SubmissionItemResponse.builder().questionNumber(-1).build());
+                }
                 if (root.has("items") && root.path("items").isArray()) {
                     for (JsonNode iNode : root.path("items")) {
                         int qNum = iNode.path("questionNumber").asInt(map.size() + 1);
                         boolean isCorrect = iNode.path("isCorrect").asBoolean(false);
                         String expl = iNode.path("explanation").asText("");
                         String rule = iNode.path("grammarRule").asText("");
+                        String stAns = iNode.hasNonNull("studentAnswer") ? iNode.path("studentAnswer").asText() : null;
                         map.put(qNum, SubmissionItemResponse.builder()
                             .questionNumber(qNum)
+                            .studentAnswer(stAns)
                             .isCorrect(isCorrect)
                             .explanation(expl)
                             .grammarRule(rule)

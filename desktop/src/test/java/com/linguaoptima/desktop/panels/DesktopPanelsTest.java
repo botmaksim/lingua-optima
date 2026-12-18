@@ -194,6 +194,28 @@ class DesktopPanelsTest {
         assertFalse(review.getItemsModel().isCellEditable(0, 0));
         assertFalse(review.getCorrectionsModel().isCellEditable(0, 0));
 
+        review.setTeacherEditable(true);
+        assertFalse(review.getItemsModel().isCellEditable(0, 0));
+        assertFalse(review.getItemsModel().isCellEditable(0, 1));
+        assertTrue(review.getItemsModel().isCellEditable(0, 2));
+        assertTrue(review.getItemsModel().isCellEditable(0, 4));
+        assertTrue(review.getItemsModel().isCellEditable(0, 5));
+        review.getItemsModel().setValueAt("edited answer", 0, 2);
+        review.getItemsModel().setValueAt("true", 0, 4);
+        review.getItemsModel().setValueAt("edited explanation", 0, 5);
+        review.getItemsModel().setValueAt("CORRECT", 1, 4);
+        review.getItemsModel().setValueAt("SKIPPED", 2, 4);
+        List<SubmissionItem> exported = review.exportEditedItems();
+        assertEquals(3, exported.size());
+        assertEquals("edited answer", exported.get(0).studentAnswer);
+        assertTrue(exported.get(0).isCorrect);
+        assertTrue(exported.get(2).isSkipped);
+        review.getItemsModel().setValueAt(null, 0, 2);
+        review.getItemsModel().setValueAt(null, 0, 4);
+        review.getItemsModel().setValueAt(null, 0, 5);
+        review.exportEditedItems();
+        review.setTeacherEditable(false);
+
         SubmissionResult minimal = new SubmissionResult();
         minimal.feedback = "";
         minimal.rubric = Map.of();

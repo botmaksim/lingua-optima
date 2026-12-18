@@ -375,6 +375,14 @@ Vite's Rollup build configuration (`frontend/vite.config.ts`) explicitly partiti
 
 ---
 
+## Cohort Gradebook Matrix & 1-Click Submission Inspector
+
+- **`CohortGradebookView` (`frontend/src/components/teacher/CohortGradebookView.tsx`)**: Renders an interactive **Student x Assignment** matrix in the Cohorts view (`StudentGroups.tsx`, `Gradebook & Scores` tab), showing `earned / totalPoints pts` + `%` badges, cumulative student totals, filters (student query, assignment, status), and 1-click drill-down.
+- **Cross-Tab Score Surfaced Everywhere**: Both **Students & Roster** (per-student task score pills) and **Assigned Tasks** (expandable per-task **Student Scores** drawer) open the exact same inspector modal.
+- **`SubmissionDetailInspector` (`frontend/src/components/teacher/SubmissionDetailInspector.tsx`)**: Shared full-featured submission viewer & inline editor reused by both `StudentGroups.tsx` and `SubmissionsReview.tsx` (eliminating duplicate markup). Supports editing per-question `studentAnswer`, toggling `Correct / Incorrect`, editing `explanation`, editing raw `originalText` / OCR text, synced `Points` & `%` grade override, inline highlights, AI comment, and personalized teacher advice, plus URL deep-linking (`/teacher/submissions?submissionId=...&fromGroup=...`).
+
+---
+
 ## License and Copyright
 
 Copyright (c) 2026 **Maksim Manastyrski**. All rights reserved.  

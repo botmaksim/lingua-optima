@@ -17,11 +17,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.linguaoptima.client.dto.SubmissionModels.SubmissionItem
 import com.linguaoptima.client.logic.DashboardAnalyticsHelper
 import com.linguaoptima.client.logic.TextMetricsHelper
 import com.linguaoptima.client.model.enums.AIProvider
 import com.linguaoptima.client.model.enums.CefrLevel
 import com.linguaoptima.client.model.enums.ClientEnums.CurriculumFileType
+import com.linguaoptima.client.model.enums.ClientEnums.Role
 import com.linguaoptima.client.model.enums.ClientEnums.SubscriptionTier
 import com.linguaoptima.mobile.ui.LinguaMobileViewModel
 import com.linguaoptima.mobile.ui.LinguaUiState
@@ -84,10 +86,10 @@ fun ProgressAndLeaderboardScreen(state: LinguaUiState, viewModel: LinguaMobileVi
 }
 
 /**
- * @brief Detailed diagnostic submission report showing AI score, rubric breakdown, strengths/gaps, and corrections.
+ * @brief Detailed diagnostic submission report showing AI score, rubric breakdown, and inline educator editing.
  */
 @Composable
-fun ReviewScreen(state: LinguaUiState) {
+fun ReviewScreen(state: LinguaUiState, viewModel: LinguaMobileViewModel) {
     val sub = state.activeReview
     if (sub == null) {
         Column(modifier = Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -95,6 +97,11 @@ fun ReviewScreen(state: LinguaUiState) {
         }
         return
     }
+    val isEducator = state.user?.role == Role.TEACHER || state.user?.role == Role.ADMIN
+    var scoreInput by remember(sub.id) { mutableStateOf((sub.effectiveScore ?: sub.score ?: 0.0).roundToInt().toString()) }
+    var teacherCommentInput by remember(sub.id) { mutableStateOf(sub.teacherComment.orEmpty()) }
+    var aiFeedbackInput by remember(sub.id) { mutableStateOf(sub.feedback.orEmpty()) }
+    var editedItems by remember(sub.id) { mutableStateOf(sub.items.toList()) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(LinguaColors.SurfaceBg).padding(14.dp),
@@ -123,7 +130,32 @@ fun ReviewScreen(state: LinguaUiState) {
             }
         }
 
-        items(sub.items) { item ->
+        if (isEducator) {
+            item {
+                SectionCard(Modifier.fillMaxWidth()) {
+                    Text("Educator Review & Editor", fontWeight = FontWeight.Bold)
+                    OutlinedTextField(value = scoreInput, onValueChange = { scoreInput = it }, label = { Text("Score %") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = teacherCommentInput, onValueChange = { teacherCommentInput = it }, label = { Text("Teacher Advice / Comment") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = aiFeedbackInput, onValueChange = { aiFeedbackInput = it }, label = { Text("AI Evaluation Comment") }, modifier = Modifier.fillMaxWidth())
+                    Button(
+                        onClick = {
+                            sub.id?.let { id ->
+                                viewModel.overrideSubmissionScore(
+                                    id,
+                                    scoreInput.toDoubleOrNull() ?: 85.0,
+                                    teacherCommentInput,
+                                    aiFeedbackInput,
+                                    editedItems
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Save Review Changes") }
+                }
+            }
+        }
+
+        items(editedItems) { item ->
             SectionCard(Modifier.fillMaxWidth()) {
                 Text("Q${item.questionNumber}: ${item.sentence ?: ""}", fontWeight = FontWeight.SemiBold)
                 Text(
@@ -132,6 +164,39 @@ fun ReviewScreen(state: LinguaUiState) {
                     color = if (item.isCorrect) LinguaColors.Emerald else LinguaColors.Rose
                 )
                 if (!item.explanation.isNullOrBlank()) Text(item.explanation.orEmpty(), fontSize = 12.sp, color = LinguaColors.SlateMuted)
+                if (isEducator) {
+                    var ansDraft by remember(item.questionNumber, sub.id) { mutableStateOf(item.studentAnswer.orEmpty()) }
+                    OutlinedTextField(
+                        value = ansDraft,
+                        onValueChange = { txt ->
+                            ansDraft = txt
+                            editedItems = editedItems.map { cur ->
+                                if (cur.questionNumber == item.questionNumber) {
+                                    SubmissionItem().apply {
+                                        questionNumber = cur.questionNumber; sentence = cur.sentence; correctAnswer = cur.correctAnswer
+                                        explanation = cur.explanation; grammarRule = cur.grammarRule; points = cur.points; options = cur.options
+                                        studentAnswer = txt; isCorrect = cur.isCorrect; isSkipped = txt.isBlank()
+                                    }
+                                } else cur
+                            }
+                        },
+                        label = { Text("Edit Q${item.questionNumber} Answer") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedButton(onClick = {
+                        editedItems = editedItems.map { cur ->
+                            if (cur.questionNumber == item.questionNumber) {
+                                SubmissionItem().apply {
+                                    questionNumber = cur.questionNumber; sentence = cur.sentence; correctAnswer = cur.correctAnswer
+                                    explanation = cur.explanation; grammarRule = cur.grammarRule; points = cur.points; options = cur.options
+                                    studentAnswer = cur.studentAnswer; isCorrect = !cur.isCorrect; isSkipped = cur.isSkipped
+                                }
+                            } else cur
+                        }
+                    }) {
+                        Text(if (item.isCorrect) "Mark Incorrect" else "Mark Correct")
+                    }
+                }
             }
         }
 
@@ -203,6 +268,28 @@ fun TeacherPortalScreen(state: LinguaUiState, viewModel: LinguaMobileViewModel) 
                 }
                 state.exportedCsvPreview?.let { csv ->
                     Text(TextMetricsHelper.truncate(csv, 200), fontSize = 11.sp, color = LinguaColors.SlateMuted)
+                }
+            }
+        }
+
+        item {
+            SectionCard(Modifier.fillMaxWidth()) {
+                Text("Cohort Gradebook (Points by Task)", fontWeight = FontWeight.Bold)
+                val homeworks = state.groupReport?.homeworkReports.orEmpty()
+                if (homeworks.isEmpty()) {
+                    Text("Select a cohort with assigned homework to inspect points.", fontSize = 12.sp, color = LinguaColors.SlateMuted)
+                } else {
+                    homeworks.forEach { hw ->
+                        Text("${hw.grammarTopic ?: "Assignment"} · Max ${hw.totalPoints ?: 100} pts", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        hw.studentResults.forEach { res ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("${res.studentName ?: "Student"}: ${TextMetricsHelper.formatPointsOutOf(res.score, res.totalPoints)} (${res.status ?: "PENDING"})", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                res.submissionId?.let { subId ->
+                                    TextButton(onClick = { viewModel.openSubmissionReview(subId) }) { Text("Open & Edit") }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -59,6 +59,9 @@ public class TeacherWorkspacePanel extends JPanel {
 
     private final DefaultTableModel rosterModel = readOnlyModel("ID", "Name / Alias", "Email", "CEFR", "Status");
     private final JTable rosterTable = new JTable(rosterModel);
+    private final DefaultTableModel gradebookModel = readOnlyModel("Student", "Assignment", "Points", "%", "Status", "Comment", "Submission ID");
+    private final JTable gradebookTable = new JTable(gradebookModel);
+    private final JButton openGradebookSubBtn = ThemePalette.createPrimaryButton("Open & Edit Answer");
     private final DefaultTableModel groupProgressModel = readOnlyModel("Grammar Topic", "Attempts", "Errors", "Mastery %");
     private final JTable groupProgressTable = new JTable(groupProgressModel);
     private final DefaultTableModel groupLeaderboardModel = readOnlyModel("Rank", "Student Alias", "CEFR", "Tasks", "Avg %", "Weekly Pts");
@@ -81,6 +84,7 @@ public class TeacherWorkspacePanel extends JPanel {
 
     // Submissions & Overrides
     private List<SubmissionResult> loadedSubmissions = Collections.emptyList();
+    private SubmissionResult activeInspectedSub;
     private final DefaultTableModel submissionsModel = readOnlyModel("ID", "Student", "Topic", "Type", "Score", "Overridden");
     private final JTable submissionsTable = new JTable(submissionsModel);
     private final SubmissionReviewPanel reviewInspector = new SubmissionReviewPanel();
@@ -117,6 +121,7 @@ public class TeacherWorkspacePanel extends JPanel {
         setLayout(new BorderLayout(0, 10));
         setBackground(ThemePalette.BG_SURFACE);
         setBorder(new EmptyBorder(12, 14, 12, 14));
+        reviewInspector.setTeacherEditable(true);
 
         add(buildHeaderStrip(), BorderLayout.NORTH);
 
@@ -201,8 +206,15 @@ public class TeacherWorkspacePanel extends JPanel {
         controlsCard.add(row2);
 
         // Tables area
+        JPanel gradebookPanel = new JPanel(new BorderLayout(0, 6));
+        JPanel gbBar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 2));
+        gbBar.add(openGradebookSubBtn);
+        gradebookPanel.add(gbBar, BorderLayout.NORTH);
+        gradebookPanel.add(new JScrollPane(gradebookTable), BorderLayout.CENTER);
+
         JTabbedPane innerTabs = new JTabbedPane();
         innerTabs.addTab("Enrolled Roster", new JScrollPane(rosterTable));
+        innerTabs.addTab("Cohort Gradebook (Points)", gradebookPanel);
         innerTabs.addTab("Cohort Weak Topics", new JScrollPane(groupProgressTable));
         innerTabs.addTab("Cohort Leaderboard", new JScrollPane(new JTable(groupLeaderboardModel)));
 
@@ -313,6 +325,7 @@ public class TeacherWorkspacePanel extends JPanel {
         deleteGroupBtn.addActionListener(e -> handleDeleteGroup());
         addStudentBtn.addActionListener(e -> handleAddStudent());
         removeStudentBtn.addActionListener(e -> handleRemoveStudent());
+        openGradebookSubBtn.addActionListener(e -> handleOpenGradebookSubmission());
         previewReportBtn.addActionListener(e -> handlePreviewReport());
         exportCsvBtn.addActionListener(e -> handleExportReport("CSV"));
         exportPdfBtn.addActionListener(e -> handleExportReport("PDF"));
@@ -401,6 +414,7 @@ public class TeacherWorkspacePanel extends JPanel {
         if (selected == null || selected.id == null) {
             activeGroup = null;
             rosterModel.setRowCount(0);
+            gradebookModel.setRowCount(0);
             groupProgressModel.setRowCount(0);
             groupLeaderboardModel.setRowCount(0);
             return;
@@ -410,13 +424,15 @@ public class TeacherWorkspacePanel extends JPanel {
             GroupSummary detail = api.getGroup(selected.id);
             List<ProgressEntry> progress = api.getGroupProgress(selected.id);
             List<LeaderboardEntry> board = api.getGroupLeaderboard(selected.id);
-            return new Object[]{detail, progress, board};
+            GroupReport report = api.getGroupReportPreview(selected.id, null, null);
+            return new Object[]{detail, progress, board, report};
         }, data -> {
             this.activeGroup = (GroupSummary) data[0];
             @SuppressWarnings("unchecked")
             List<ProgressEntry> prog = (List<ProgressEntry>) data[1];
             @SuppressWarnings("unchecked")
             List<LeaderboardEntry> board = (List<LeaderboardEntry>) data[2];
+            GroupReport report = (GroupReport) data[3];
 
             rosterModel.setRowCount(0);
             if (activeGroup != null && activeGroup.students != null) {
@@ -439,6 +455,28 @@ public class TeacherWorkspacePanel extends JPanel {
                         m.cefrLevel != null ? m.cefrLevel.name() : "—",
                         "PENDING"
                     });
+                }
+            }
+
+            gradebookModel.setRowCount(0);
+            if (report != null && report.homeworkReports != null) {
+                for (HomeworkReport hw : report.homeworkReports) {
+                    if (hw.studentResults == null) {
+                        continue;
+                    }
+                    String topic = hw.grammarTopic != null ? hw.grammarTopic : "Assignment";
+                    for (StudentHomeworkResult res : hw.studentResults) {
+                        String pct = res.percentage != null ? Math.round(res.percentage) + "%" : "-";
+                        gradebookModel.addRow(new Object[]{
+                            res.studentName != null ? res.studentName : "Student",
+                            topic,
+                            TextMetricsHelper.formatPointsOutOf(res.score, res.totalPoints),
+                            pct,
+                            res.status != null ? res.status : "PENDING",
+                            res.teacherComment != null ? res.teacherComment : "",
+                            res.submissionId != null ? res.submissionId : ""
+                        });
+                    }
                 }
             }
 
@@ -682,12 +720,33 @@ public class TeacherWorkspacePanel extends JPanel {
         return row >= 0 && row < loadedTasks.size() ? loadedTasks.get(row) : null;
     }
 
+    private void handleOpenGradebookSubmission() {
+        int row = gradebookTable.getSelectedRow();
+        if (row < 0) {
+            dialogs.showError(this, "Selection Required", "Select a gradebook entry with a student submission.");
+            return;
+        }
+        String subId = String.valueOf(gradebookModel.getValueAt(row, 6));
+        if (subId.isBlank()) {
+            dialogs.showError(this, "No Submission", "This student has not submitted this assignment yet.");
+            return;
+        }
+        runner.runAsync(() -> sessionController.getApiClient().getSubmissionById(subId), sub -> {
+            bindSubmissionInspector(sub);
+            tabs.setSelectedIndex(2);
+        }, err -> dialogs.showError(this, "Load Failed", err.getMessage()));
+    }
+
     private void inspectSelectedSubmission() {
         int row = submissionsTable.getSelectedRow();
         if (row < 0 || row >= loadedSubmissions.size()) {
             return;
         }
-        SubmissionResult sub = loadedSubmissions.get(row);
+        bindSubmissionInspector(loadedSubmissions.get(row));
+    }
+
+    private void bindSubmissionInspector(SubmissionResult sub) {
+        this.activeInspectedSub = sub;
         reviewInspector.displaySubmission(sub);
         double effective = sub.effectiveScore != null ? sub.effectiveScore : (sub.score != null ? sub.score : 0.0);
         overrideScoreSpinner.setValue(Math.max(0.0, Math.min(100.0, effective)));
@@ -695,19 +754,29 @@ public class TeacherWorkspacePanel extends JPanel {
     }
 
     private void handleSaveOverride() {
-        int row = submissionsTable.getSelectedRow();
-        if (row < 0 || row >= loadedSubmissions.size()) {
+        SubmissionResult sub = activeInspectedSub;
+        if (sub == null) {
+            int row = submissionsTable.getSelectedRow();
+            if (row >= 0 && row < loadedSubmissions.size()) {
+                sub = loadedSubmissions.get(row);
+            }
+        }
+        if (sub == null) {
             dialogs.showError(this, "Selection Required", "Select a submission row to override.");
             return;
         }
-        SubmissionResult sub = loadedSubmissions.get(row);
+        final String targetId = sub.id;
         OverridePayload payload = new OverridePayload();
         payload.overrideScore = ((Number) overrideScoreSpinner.getValue()).doubleValue();
         payload.feedback = overrideFeedbackField.getText().trim();
         payload.teacherComment = payload.feedback;
-        runner.runAsync(() -> sessionController.getApiClient().overrideScore(sub.id, payload), updated -> {
+        List<SubmissionItem> editedItems = reviewInspector.exportEditedItems();
+        if (!editedItems.isEmpty()) {
+            payload.items = editedItems;
+        }
+        runner.runAsync(() -> sessionController.getApiClient().overrideScore(targetId, payload), updated -> {
             dialogs.showInfo(this, "Grade Overridden", "Saved teacher override score.");
-            reviewInspector.displaySubmission(updated);
+            bindSubmissionInspector(updated);
             refreshAllData();
         }, err -> dialogs.showError(this, "Override Failed", err.getMessage()));
     }
@@ -787,6 +856,9 @@ public class TeacherWorkspacePanel extends JPanel {
     JTextField getCurrTopicField() { return currTopicField; }
     JButton getUploadCurriculumBtn() { return uploadCurriculumBtn; }
     JTable getRosterTable() { return rosterTable; }
+    JTable getGradebookTable() { return gradebookTable; }
+    JButton getOpenGradebookSubBtn() { return openGradebookSubBtn; }
+    SubmissionReviewPanel getReviewInspector() { return reviewInspector; }
     JTable getLibraryTable() { return libraryTable; }
     JTable getSubmissionsTable() { return submissionsTable; }
     JTable getCurriculumTable() { return curriculumTable; }

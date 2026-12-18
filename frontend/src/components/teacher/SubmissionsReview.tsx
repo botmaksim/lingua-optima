@@ -4,10 +4,10 @@
  */
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle,
   CheckCircle2,
-  XCircle,
   Edit3,
   ChevronDown,
   ChevronUp,
@@ -21,35 +21,32 @@ import {
   Filter,
   RotateCcw,
   Users,
-  BookOpen,
-  Bot,
-  Lightbulb,
-  Save,
-  Mic,
-  Volume2,
   AlertTriangle,
+  ArrowLeft,
 } from 'lucide-react';
 import { submissionApi } from '../../api/submissionApi';
 import { userApi } from '../../api/userApi';
 import { groupApi } from '../../api/groupApi';
-import { SubmissionResult, SentenceCorrection, SubmissionItem } from '../../types/submission';
+import { SubmissionResult } from '../../types/submission';
 import { Group } from '../../types/group';
 import { LoadingSpinner } from '../common/LoadingSpinner';
 import { useNotificationStore } from '../../store/notificationStore';
 import { formatDate } from '../../utils/formatDate';
-import { AnnotatedTextReview } from '../common/AnnotatedTextReview';
-import { speakText } from '../../utils/phonetics';
+import { SubmissionDetailInspector, computeEarnedPoints } from './SubmissionDetailInspector';
 
 /**
  * @brief Educator component reviewing student homework, adjusting scores, inspecting question options, and editing comments.
  * @return React component element.
  */
 export const SubmissionsReview: React.FC = () => {
+  const [searchParams] = useSearchParams();
+  const focusSubmissionId = searchParams.get('submissionId');
+  const fromGroupId = searchParams.get('fromGroup');
   const { addToast } = useNotificationStore();
   const [submissions, setSubmissions] = useState<SubmissionResult[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(focusSubmissionId);
 
   // Score override modal state
   const [editingSub, setEditingSub] = useState<SubmissionResult | null>(null);
@@ -57,21 +54,6 @@ export const SubmissionsReview: React.FC = () => {
   const [teacherComment, setTeacherComment] = useState<string>('');
   const [aiFeedbackDraft, setAiFeedbackDraft] = useState<string>('');
   const [isSubmittingOverride, setIsSubmittingOverride] = useState(false);
-
-  // Inline comment & feedback editing states
-  const [editingFeedbackId, setEditingFeedbackId] = useState<string | null>(null);
-  const [feedbackDraft, setFeedbackDraft] = useState<string>('');
-
-  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
-  const [commentDraft, setCommentDraft] = useState<string>('');
-  const [isSavingInline, setIsSavingInline] = useState(false);
-
-  // Educator overrides for corrections and question items per submission
-  const [submissionCorrections, setSubmissionCorrections] = useState<Record<string, SentenceCorrection[]>>({});
-  const [submissionItems, setSubmissionItems] = useState<Record<string, SubmissionItem[]>>({});
-  const [isSavingDiagnosticOverrides, setIsSavingDiagnosticOverrides] = useState<Record<string, boolean>>({});
-  const [editingItemExplanation, setEditingItemExplanation] = useState<{ subId: string; qNum: number } | null>(null);
-  const [itemExplanationDraft, setItemExplanationDraft] = useState<string>('');
 
   // Student renaming state
   const [renamingStudent, setRenamingStudent] = useState<{ id: string; name: string } | null>(null);
@@ -146,7 +128,22 @@ export const SubmissionsReview: React.FC = () => {
           return [] as Group[];
         }),
       ]);
-      setSubmissions(subData);
+      let mergedSubs = subData;
+      if (focusSubmissionId) {
+        try {
+          const focused = await submissionApi.getSubmissionById(focusSubmissionId);
+          const idx = mergedSubs.findIndex((s) => s.id === focusSubmissionId);
+          if (idx >= 0) {
+            mergedSubs = mergedSubs.map((s) => (s.id === focusSubmissionId ? { ...s, ...focused } : s));
+          } else if (focused) {
+            mergedSubs = [focused, ...mergedSubs];
+          }
+          setExpandedId(focusSubmissionId);
+        } catch (err) {
+          console.warn('Could not preload deep-linked submission:', err);
+        }
+      }
+      setSubmissions(mergedSubs);
       setGroups(groupData);
     } catch (err) {
       console.error('Failed to load educator submissions queue:', err);
@@ -157,7 +154,7 @@ export const SubmissionsReview: React.FC = () => {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [focusSubmissionId]);
 
   /**
    * @brief Lookup mapping each student ID to their enrolled cohort group names.
@@ -295,107 +292,8 @@ export const SubmissionsReview: React.FC = () => {
     setAiFeedbackDraft(sub.feedback || '');
   };
 
-  /**
-   * @brief Retrieves active or cached sentence corrections for a submission.
-   */
-  const getCorrectionsForSub = (sub: SubmissionResult): SentenceCorrection[] => {
-    if (submissionCorrections[sub.id]) {
-      return submissionCorrections[sub.id];
-    }
-    if (sub.corrections && sub.corrections.length > 0) {
-      return sub.corrections;
-    }
-    if (sub.rubric?.corrections && Array.isArray(sub.rubric.corrections)) {
-      return sub.rubric.corrections;
-    }
-    return [];
-  };
-
-  /**
-   * @brief Retrieves active or cached question items for a submission.
-   */
-  const getItemsForSub = (sub: SubmissionResult): SubmissionItem[] => {
-    if (submissionItems[sub.id]) {
-      return submissionItems[sub.id];
-    }
-    if (sub.items && sub.items.length > 0) {
-      return sub.items.map((it: any) => ({
-        ...it,
-        isCorrect: it.isCorrect ?? it.correct ?? false,
-        isSkipped: it.isSkipped ?? it.skipped ?? false,
-      }));
-    }
-    return [];
-  };
-
-  /**
-   * @brief Toggles item correctness (e.g. for semantic validation of open-ended answers).
-   */
-  const handleToggleItemCorrectness = (sub: SubmissionResult, qNum: number) => {
-    const current = getItemsForSub(sub);
-    const updated = current.map((it) =>
-      it.questionNumber === qNum ? { ...it, isCorrect: !it.isCorrect } : it
-    );
-    setSubmissionItems((prev) => ({ ...prev, [sub.id]: updated }));
-  };
-
-  /**
-   * @brief Updates educator pedagogical explanation for a specific question item.
-   */
-  const handleSaveItemExplanation = (sub: SubmissionResult, qNum: number, newExplanation: string) => {
-    const current = getItemsForSub(sub);
-    const updated = current.map((it) =>
-      it.questionNumber === qNum ? { ...it, explanation: newExplanation } : it
-    );
-    setSubmissionItems((prev) => ({ ...prev, [sub.id]: updated }));
-    setEditingItemExplanation(null);
-  };
-
-  /**
-   * @brief Saves all diagnostic overrides (mistake highlights, question evaluations, explanations) for a submission.
-   */
-  const handleSaveSubDiagnostics = async (sub: SubmissionResult) => {
-    const corrs = getCorrectionsForSub(sub);
-    const items = getItemsForSub(sub);
-
-    let calculatedScore = sub.overrideScore ?? sub.score;
-    if (items.length > 0) {
-      const totalPoints = items.reduce((acc, it) => acc + (it.points || 10), 0);
-      const earned = items.filter((it) => it.isCorrect).reduce((acc, it) => acc + (it.points || 10), 0);
-      if (totalPoints > 0) {
-        calculatedScore = Math.round((earned / totalPoints) * 100);
-      }
-    }
-
-    setIsSavingDiagnosticOverrides((prev) => ({ ...prev, [sub.id]: true }));
-    try {
-      const updated = await submissionApi.overrideScore(sub.id, {
-        overrideScore: calculatedScore,
-        teacherComment: sub.teacherComment,
-        feedback: sub.feedback,
-        corrections: corrs,
-        items: items,
-      });
-
-      setSubmissions((prev) =>
-        prev.map((s) => (s.id === sub.id ? { ...s, ...updated, corrections: corrs, items } : s))
-      );
-
-      addToast({
-        type: 'success',
-        title: 'Diagnostic Overrides Saved',
-        message: 'Grammar mistake highlights, explanations, and question evaluations updated.',
-      });
-    } catch (err) {
-      console.error('Failed to save diagnostic overrides:', err);
-      addToast({
-        type: 'error',
-        title: 'Save Failed',
-        message: 'Could not update diagnostic overrides. Please try again.',
-      });
-    } finally {
-      setIsSavingDiagnosticOverrides((prev) => ({ ...prev, [sub.id]: false }));
-    }
+  const handleInspectorUpdated = (updated: SubmissionResult) => {
+    setSubmissions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
   };
 
   /**
@@ -405,19 +303,16 @@ export const SubmissionsReview: React.FC = () => {
     if (!editingSub) return;
     setIsSubmittingOverride(true);
     try {
-      const corrs = getCorrectionsForSub(editingSub);
-      const items = getItemsForSub(editingSub);
-
       const updated = await submissionApi.overrideScore(editingSub.id, {
         overrideScore: Number(newScore),
         teacherComment,
         feedback: aiFeedbackDraft,
-        corrections: corrs.length > 0 ? corrs : undefined,
-        items: items.length > 0 ? items : undefined,
+        corrections: editingSub.corrections && editingSub.corrections.length > 0 ? editingSub.corrections : undefined,
+        items: editingSub.items && editingSub.items.length > 0 ? editingSub.items : undefined,
       });
 
       setSubmissions((prev) =>
-        prev.map((s) => (s.id === editingSub.id ? { ...s, ...updated, corrections: corrs, items } : s))
+        prev.map((s) => (s.id === editingSub.id ? { ...s, ...updated } : s))
       );
 
       setEditingSub(null);
@@ -435,74 +330,6 @@ export const SubmissionsReview: React.FC = () => {
       });
     } finally {
       setIsSubmittingOverride(false);
-    }
-  };
-
-  /**
-   * @brief Saves inline edit of AI diagnostic comment directly from expanded card.
-   * @param sub Target submission.
-   */
-  const handleSaveInlineFeedback = async (sub: SubmissionResult) => {
-    setIsSavingInline(true);
-    try {
-      const updated = await submissionApi.overrideScore(sub.id, {
-        overrideScore: sub.overrideScore ?? sub.score,
-        teacherComment: sub.teacherComment,
-        feedback: feedbackDraft,
-      });
-
-      setSubmissions((prev) =>
-        prev.map((s) => (s.id === sub.id ? { ...s, ...updated } : s))
-      );
-      setEditingFeedbackId(null);
-      addToast({
-        type: 'success',
-        title: 'AI Comment Updated',
-        message: 'AI diagnostic evaluation feedback has been updated.',
-      });
-    } catch (err) {
-      console.error('Failed to update AI feedback:', err);
-      addToast({
-        type: 'error',
-        title: 'Save Failed',
-        message: 'Could not update AI diagnostic feedback.',
-      });
-    } finally {
-      setIsSavingInline(false);
-    }
-  };
-
-  /**
-   * @brief Saves inline edit of teacher advice / comment directly from expanded card.
-   * @param sub Target submission.
-   */
-  const handleSaveInlineComment = async (sub: SubmissionResult) => {
-    setIsSavingInline(true);
-    try {
-      const updated = await submissionApi.overrideScore(sub.id, {
-        overrideScore: sub.overrideScore ?? sub.score,
-        teacherComment: commentDraft,
-        feedback: sub.feedback,
-      });
-
-      setSubmissions((prev) =>
-        prev.map((s) => (s.id === sub.id ? { ...s, ...updated } : s))
-      );
-      setEditingCommentId(null);
-      addToast({
-        type: 'success',
-        title: 'Teacher Advice Saved',
-        message: 'Personalized student advice has been saved.',
-      });
-    } catch (err) {
-      console.error('Failed to update teacher comment:', err);
-      addToast({
-        type: 'error',
-        title: 'Save Failed',
-        message: 'Could not update teacher advice.',
-      });
-    } finally {
-      setIsSavingInline(false);
     }
   };
 
@@ -604,6 +431,19 @@ export const SubmissionsReview: React.FC = () => {
       });
   }, [submissions, hiddenIds, activeTab, groupFilter, statusFilter, lateFilter, searchQuery, studentGroupsMap, sortBy]);
 
+  // Auto-jump to the page containing deep-linked submissionId
+  useEffect(() => {
+    if (!focusSubmissionId || filteredSubmissions.length === 0) return;
+    const idx = filteredSubmissions.findIndex((s) => s.id === focusSubmissionId);
+    if (idx >= 0) {
+      const targetPage = Math.floor(idx / pageSize) + 1;
+      if (targetPage !== currentPage) {
+        setCurrentPage(targetPage);
+      }
+      setExpandedId(focusSubmissionId);
+    }
+  }, [focusSubmissionId, filteredSubmissions, pageSize]);
+
   // Reset page when filters change
   useEffect(() => {
     setCurrentPage(1);
@@ -640,7 +480,16 @@ export const SubmissionsReview: React.FC = () => {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="space-y-1">
+          {fromGroupId && (
+            <Link
+              to={`/teacher/groups?groupId=${fromGroupId}&tab=gradebook`}
+              className="inline-flex items-center space-x-1.5 text-xs font-bold text-primary hover:underline"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to Cohort Gradebook</span>
+            </Link>
+          )}
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">Submissions Review</h1>
           <p className="text-sm text-slate-500 mt-1">
             Inspect student answers and options, edit AI evaluations, provide personalized guidance, and override grades.
@@ -984,10 +833,10 @@ export const SubmissionsReview: React.FC = () => {
                               : 'text-primary'
                           }`}
                         >
-                          {Math.round(effectiveScore)}
+                          {computeEarnedPoints(effectiveScore, sub.totalPoints)} / {sub.totalPoints ?? 100}
                         </div>
                         <span className="text-[10px] text-slate-400 font-bold uppercase">
-                          Score / {sub.totalPoints ?? 100}
+                          pts · {Math.round(effectiveScore)}%
                         </span>
                       </div>
 
@@ -1049,482 +898,11 @@ export const SubmissionsReview: React.FC = () => {
 
                   {/* Detailed Expanded Breakdown */}
                   {isExpanded && (
-                    <div className="pt-4 border-t border-slate-100 space-y-4 text-xs animate-in fade-in duration-150">
-                      {/* Overdue Submission Notice */}
-                      {sub.isLate && (
-                        <div className="p-3.5 bg-rose-50 border border-rose-200/80 rounded-2xl flex items-center space-x-2.5 text-rose-800">
-                          <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                          <span className="leading-snug">
-                            <strong>Overdue Submission:</strong> This assignment was completed after the deadline and automatically assigned 0 points. You can adjust the score at any time using the <em>Override</em> tool above.
-                          </span>
-                        </div>
-                      )}
-                      {/* Assignment Task & Context Passage */}
-                      {sub.taskContent && (
-                        <div className="p-4 bg-indigo-50/40 rounded-2xl border border-indigo-100/70 space-y-1.5">
-                          <span className="text-[10px] font-bold text-indigo-700 uppercase tracking-wider flex items-center gap-1.5">
-                            <BookOpen className="w-3.5 h-3.5" />
-                            <span>Assignment Task & Context Context</span>
-                          </span>
-                          <p className="text-xs text-slate-800 whitespace-pre-wrap leading-relaxed font-sans">
-                            {sub.taskContent}
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Question Breakdown and Answer Choices */}
-                      {(() => {
-                        const items = getItemsForSub(sub);
-                        return items.length > 0 ? (
-                          <div className="space-y-3">
-                            <div className="flex items-center justify-between">
-                              <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                                <CheckCircle2 className="w-3.5 h-3.5 text-primary" />
-                                <span>Question Review · {items.length} items</span>
-                              </h4>
-                              <span className="text-[10px] text-slate-400 font-medium">
-                                Click status pill to toggle correctness; click edit to adjust explanation
-                              </span>
-                            </div>
-
-                            <div className="grid grid-cols-1 gap-2.5">
-                              {items.map((item) => {
-                                const cleanStudent = (item.studentAnswer || '').replace(/[\u00A0\u202F\u200B]/g, ' ').trim().toLowerCase();
-                                const cleanCorrect = (item.correctAnswer || '').replace(/[\u00A0\u202F\u200B]/g, ' ').trim().toLowerCase();
-                                const isEffectivelyCorrect = item.isCorrect || (cleanStudent !== '' && cleanStudent === cleanCorrect);
-                                const isEditingExpl =
-                                  editingItemExplanation?.subId === sub.id &&
-                                  editingItemExplanation?.qNum === item.questionNumber;
-
-                                return (
-                                <div
-                                  key={item.questionNumber}
-                                  className={`p-4 rounded-2xl border transition space-y-2.5 ${
-                                    isEffectivelyCorrect
-                                      ? 'bg-emerald-50/30 border-emerald-100/80'
-                                      : 'bg-rose-50/30 border-rose-100/80'
-                                  }`}
-                                >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <div className="flex items-center gap-2">
-                                      <span className="font-mono font-bold text-slate-700 text-xs">
-                                        Question {item.questionNumber}
-                                      </span>
-                                      {typeof item.points === 'number' && (
-                                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                                          {item.points} pts
-                                        </span>
-                                      )}
-                                    </div>
-
-                                    {/* Clickable Correctness Toggle */}
-                                    <button
-                                      type="button"
-                                      onClick={() => handleToggleItemCorrectness(sub, item.questionNumber)}
-                                      className={`inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-full border transition cursor-pointer ${
-                                        isEffectivelyCorrect
-                                          ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border-emerald-200'
-                                          : 'bg-rose-100 hover:bg-rose-200 text-rose-800 border-rose-200'
-                                      }`}
-                                      title="Click to toggle correctness"
-                                    >
-                                      {isEffectivelyCorrect ? (
-                                        <>
-                                          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                          <span>Correct · Click to Change</span>
-                                        </>
-                                      ) : (
-                                        <>
-                                          <XCircle className="w-3 h-3 text-rose-600" />
-                                          <span>Incorrect · Click to Accept</span>
-                                        </>
-                                      )}
-                                    </button>
-                                  </div>
-
-                                  <p className="text-xs font-semibold text-slate-800">
-                                    {item.sentence}
-                                  </p>
-
-                                  {/* Answer choices / options if present */}
-                                  {item.options && item.options.length > 0 && (
-                                    <div className="space-y-1">
-                                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                                        Answer Options:
-                                      </span>
-                                      <div className="flex flex-wrap gap-1.5">
-                                        {item.options.map((opt, optIdx) => {
-                                          const optTrim = opt.replace(/[\u00A0\u202F\u200B]/g, ' ').trim().toLowerCase();
-                                          const isStudentChoice = optTrim === cleanStudent;
-                                          const isCorrectChoice = optTrim === cleanCorrect;
-
-                                          let badgeStyle = 'bg-white text-slate-600 border-slate-200';
-                                          if (isStudentChoice && isEffectivelyCorrect) {
-                                            badgeStyle = 'bg-emerald-100 text-emerald-900 border-emerald-300 font-bold';
-                                          } else if (isStudentChoice && !isEffectivelyCorrect) {
-                                            badgeStyle = 'bg-rose-100 text-rose-900 border-rose-300 font-bold';
-                                          } else if (isCorrectChoice) {
-                                            badgeStyle = 'bg-emerald-50 text-emerald-800 border-emerald-300 font-semibold';
-                                          }
-
-                                          return (
-                                            <div
-                                              key={optIdx}
-                                              className={`px-2.5 py-1 rounded-xl border text-xs flex items-center gap-1.5 ${badgeStyle}`}
-                                            >
-                                              <span>{opt}</span>
-                                              {isStudentChoice && (
-                                                <span className="text-[9px] px-1 py-0.2 rounded bg-black/10 font-bold">
-                                                  {isEffectivelyCorrect ? 'Student Pick: Correct' : 'Student Pick: Incorrect'}
-                                                </span>
-                                              )}
-                                              {!isStudentChoice && isCorrectChoice && (
-                                                <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-200 text-emerald-900 font-bold">
-                                                  Correct
-                                                </span>
-                                              )}
-                                            </div>
-                                          );
-                                        })}
-                                      </div>
-                                    </div>
-                                  )}
-
-                                  {/* Student Answer vs Correct Answer Summary */}
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2.5 bg-white/80 rounded-xl border border-slate-100 text-xs">
-                                    <div>
-                                      <span className="text-[10px] font-bold text-slate-400 uppercase">Student Answer:</span>
-                                      <p className={`font-mono font-bold mt-0.5 ${isEffectivelyCorrect ? 'text-emerald-700' : 'text-rose-600'}`}>
-                                        {item.studentAnswer || 'No answer'}
-                                      </p>
-                                    </div>
-                                    <div>
-                                      <span className="text-[10px] font-bold text-slate-400 uppercase">Expected Answer:</span>
-                                      <p className="font-mono font-bold text-emerald-700 mt-0.5">
-                                        {item.correctAnswer}
-                                      </p>
-                                    </div>
-                                  </div>
-
-                                  {/* Item explanation & rule with Inline Edit */}
-                                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-600 text-xs leading-relaxed space-y-1.5">
-                                    <div className="flex items-center justify-between">
-                                      <span className="font-bold text-slate-700 text-[11px] uppercase tracking-wider">
-                                        Explanation:
-                                      </span>
-                                      {!isEditingExpl ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setEditingItemExplanation({ subId: sub.id, qNum: item.questionNumber });
-                                            setItemExplanationDraft(item.explanation || '');
-                                          }}
-                                          className="text-[10px] font-bold text-primary hover:underline inline-flex items-center space-x-1"
-                                        >
-                                          <Edit3 className="w-3 h-3" />
-                                          <span>Edit Explanation</span>
-                                        </button>
-                                      ) : (
-                                        <div className="flex items-center space-x-2">
-                                          <button
-                                            type="button"
-                                            onClick={() => setEditingItemExplanation(null)}
-                                            className="text-[10px] font-semibold text-slate-500 hover:text-slate-700"
-                                          >
-                                            Cancel
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              handleSaveItemExplanation(sub, item.questionNumber, itemExplanationDraft)
-                                            }
-                                            className="px-2 py-0.5 rounded bg-primary text-white text-[10px] font-bold"
-                                          >
-                                            Update
-                                          </button>
-                                        </div>
-                                      )}
-                                    </div>
-
-                                    {isEditingExpl ? (
-                                      <textarea
-                                        rows={2}
-                                        value={itemExplanationDraft}
-                                        onChange={(e) => setItemExplanationDraft(e.target.value)}
-                                        className="w-full p-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-1 focus:ring-primary"
-                                      />
-                                    ) : (
-                                      <p>{item.explanation}</p>
-                                    )}
-
-                                    {item.grammarRule && (
-                                      <span className="inline-block text-[10px] font-bold text-primary px-1.5 py-0.2 rounded bg-indigo-50 border border-indigo-100">
-                                        Rule: {item.grammarRule}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ) : null;
-                    })()}
-
-                      {/* Speaking & Pronunciation Practice Summary Card */}
-                      {sub.originalText?.includes('Pronunciation Accuracy:') && (() => {
-                        const wpmMatch = sub.originalText.match(/Speech Rate:\s*([^\n]+)/);
-                        const durMatch = sub.originalText.match(/Speaking Duration:\s*([^\n]+)/);
-                        return (
-                          <div className="p-4 rounded-2xl bg-indigo-950 text-white border border-indigo-500/30 space-y-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <div className="p-1.5 rounded-lg bg-indigo-500/20 text-indigo-400">
-                                  <Mic className="w-4 h-4" />
-                                </div>
-                                <span className="text-xs font-bold uppercase tracking-wider text-indigo-300">
-                                  Oral Speaking Submission Diagnostics
-                                </span>
-                                {wpmMatch && (
-                                  <span className="px-2 py-0.5 rounded-md bg-indigo-800/80 border border-indigo-600/40 text-[11px] font-mono text-indigo-200">
-                                    {wpmMatch[1]}
-                                  </span>
-                                )}
-                                {durMatch && (
-                                  <span className="px-2 py-0.5 rounded-md bg-slate-800 text-[11px] font-mono text-slate-300 border border-slate-700">
-                                    {durMatch[1]}
-                                  </span>
-                                )}
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const transcriptMatch = sub.originalText.match(/Spoken Transcript:\s*([^\n]+)/);
-                                  if (transcriptMatch && transcriptMatch[1]) {
-                                    speakText(transcriptMatch[1]);
-                                  } else {
-                                    speakText(sub.originalText);
-                                  }
-                                }}
-                                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition shadow-sm"
-                              >
-                                <Volume2 className="w-3.5 h-3.5" />
-                                <span>Listen to Audio</span>
-                              </button>
-                            </div>
-                            <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-xs text-slate-300 space-y-1">
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                                Spoken Transcript:
-                              </span>
-                              <p className="font-mono text-indigo-200 whitespace-pre-wrap">
-                                {sub.originalText}
-                              </p>
-                            </div>
-                          </div>
-                        );
-                      })()}
-
-                      {/* Interactive Student Text Error Annotation (Teacher Mode) */}
-                      {sub.originalText && (
-                        <div className="pt-2">
-                          <AnnotatedTextReview
-                            text={sub.originalText}
-                            corrections={getCorrectionsForSub(sub)}
-                            editable={true}
-                            onCorrectionsChange={(newCorrs) =>
-                              setSubmissionCorrections((prev) => ({
-                                ...prev,
-                                [sub.id]: newCorrs,
-                              }))
-                            }
-                            title="Student Submission Text · Inline Error Highlighting & Teacher Editing"
-                          />
-                        </div>
-                      )}
-
-                      {/* Teacher Diagnostic Overrides Action Banner */}
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200">
-                        <div>
-                          <span className="text-xs font-bold text-indigo-950 block">
-                            Save Diagnostic Adjustments & Overrides
-                          </span>
-                          <span className="text-[11px] text-indigo-700">
-                            Persist modified error highlights, question evaluations, and explanations for this submission.
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleSaveSubDiagnostics(sub)}
-                          disabled={isSavingDiagnosticOverrides[sub.id]}
-                          className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold transition shadow-sm disabled:opacity-50 flex items-center justify-center space-x-1.5 shrink-0"
-                        >
-                          <Save className="w-3.5 h-3.5" />
-                          <span>
-                            {isSavingDiagnosticOverrides[sub.id]
-                              ? 'Saving Overrides...'
-                              : 'Save Diagnostic Adjustments'}
-                          </span>
-                        </button>
-                      </div>
-
-                      {/* AI Diagnostic Comment Section with Inline Edit */}
-                      <div className="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-100/70 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-indigo-900 uppercase tracking-wider flex items-center gap-1.5 text-[11px]">
-                            <Bot className="w-3.5 h-3.5 text-primary" />
-                            <span>AI Evaluation & Diagnostic Comment</span>
-                          </span>
-
-                          {editingFeedbackId !== sub.id ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingFeedbackId(sub.id);
-                                setFeedbackDraft(sub.feedback || '');
-                              }}
-                              className="inline-flex items-center space-x-1 text-xs font-bold text-primary hover:text-primary-hover px-2 py-1 rounded-lg hover:bg-indigo-100/60 transition"
-                            >
-                              <Edit3 className="w-3 h-3" />
-                              <span>Edit AI Comment</span>
-                            </button>
-                          ) : (
-                            <div className="flex items-center space-x-1.5">
-                              <button
-                                type="button"
-                                onClick={() => setEditingFeedbackId(null)}
-                                className="px-2 py-0.5 text-xs text-slate-500 hover:text-slate-700 font-semibold"
-                              >
-                                Cancel
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleSaveInlineFeedback(sub)}
-                                disabled={isSavingInline}
-                                className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-primary text-white text-xs font-bold hover:bg-primary-hover transition disabled:opacity-50"
-                              >
-                                <Save className="w-3 h-3" />
-                                <span>Save</span>
-                              </button>
-                            </div>
-                          )}
-                        </div>
-
-                        {editingFeedbackId === sub.id ? (
-                          <textarea
-                            rows={3}
-                            value={feedbackDraft}
-                            onChange={(e) => setFeedbackDraft(e.target.value)}
-                            className="w-full p-3 rounded-xl border border-indigo-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition"
-                            placeholder="Edit AI evaluation feedback..."
-                          />
-                        ) : (
-                          <div className="text-slate-700 leading-relaxed whitespace-pre-wrap text-xs">
-                            {sub.feedback || 'No AI commentary recorded.'}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Teacher Advice / Comment for Student with Inline Edit */}
-                      <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-amber-900 uppercase tracking-wider flex items-center gap-1.5 text-[11px]">
-                            <Lightbulb className="w-3.5 h-3.5 text-amber-600" />
-                            <span>Teacher Advice & Guidance for Student</span>
-                          </span>
-
-                          {editingCommentId !== sub.id ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingCommentId(sub.id);
-                                setCommentDraft(sub.teacherComment || '');
-                              }}
-                              className="inline-flex items-center space-x-1 text-xs font-bold text-amber-800 hover:text-amber-900 px-2 py-1 rounded-lg hover:bg-amber-100 transition"
-                            >
-                              <Edit3 className="w-3 h-3" />
-                              <span>Edit Advice</span>
-                            </button>
-                          ) : (
-                            <div className="flex items-center space-x-1.5">
-                              <button
-                                type="button"
-                                onClick={() => setEditingCommentId(null)}
-                                className="px-2 py-0.5 text-xs text-slate-500 hover:text-slate-700 font-semibold"
-                              >
-                                Cancel
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleSaveInlineComment(sub)}
-                                disabled={isSavingInline}
-                                className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 transition disabled:opacity-50"
-                              >
-                                <Save className="w-3 h-3" />
-                                <span>Save</span>
-                              </button>
-                            </div>
-                          )}
-                        </div>
-
-                        {editingCommentId === sub.id ? (
-                          <textarea
-                            rows={3}
-                            value={commentDraft}
-                            onChange={(e) => setCommentDraft(e.target.value)}
-                            className="w-full p-3 rounded-xl border border-amber-300 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition"
-                            placeholder="Write personalized guidance or praise for the student..."
-                          />
-                        ) : sub.teacherComment ? (
-                          <div className="text-amber-950 leading-relaxed whitespace-pre-wrap text-xs italic bg-white/70 p-3 rounded-xl border border-amber-100">
-                            "{sub.teacherComment}"
-                          </div>
-                        ) : (
-                          <p className="text-xs text-amber-800/70 italic">
-                            No personalized advice added yet. Click "Edit Advice" above or "Override" to give customized guidance.
-                          </p>
-                        )}
-                      </div>
-
-                      {/* AI Gap Analysis Summary if present */}
-                      {sub.aiAnalysis && (
-                        <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
-                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                            AI Diagnostic Synthesis
-                          </span>
-
-                          {sub.aiAnalysis.summary && (
-                            <p className="text-xs text-slate-700">{sub.aiAnalysis.summary}</p>
-                          )}
-
-                          <div className="flex flex-wrap gap-4 pt-1">
-                            {sub.aiAnalysis.strengths && sub.aiAnalysis.strengths.length > 0 && (
-                              <div className="space-y-1">
-                                <span className="text-[10px] font-bold text-emerald-700 uppercase">Strengths:</span>
-                                <div className="flex flex-wrap gap-1">
-                                  {sub.aiAnalysis.strengths.map((str, i) => (
-                                    <span key={i} className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold">
-                                      {str}
-                                    </span>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-
-                            {sub.aiAnalysis.weaknesses && sub.aiAnalysis.weaknesses.length > 0 && (
-                              <div className="space-y-1">
-                                <span className="text-[10px] font-bold text-rose-700 uppercase">Areas to Practice:</span>
-                                <div className="flex flex-wrap gap-1">
-                                  {sub.aiAnalysis.weaknesses.map((w, i) => (
-                                    <span key={i} className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 text-[10px] font-bold">
-                                      {w}
-                                    </span>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      )}
+                    <div className="pt-4 border-t border-slate-100 animate-in fade-in duration-150">
+                      <SubmissionDetailInspector
+                        submission={sub}
+                        onSubmissionUpdated={handleInspectorUpdated}
+                      />
                     </div>
                   )}
                 </div>
@@ -1616,18 +994,18 @@ export const SubmissionsReview: React.FC = () => {
                 {editingSub.grammarTopic || 'Grammar Practice'}
               </span>
               <span className="font-mono font-bold text-slate-500">
-                Original Score: <span className="text-primary font-black">{editingSub.score} / {editingSub.totalPoints ?? 100}</span>
+                Original: <span className="text-primary font-black">{computeEarnedPoints(editingSub.score, editingSub.totalPoints)} / {editingSub.totalPoints ?? 100} pts ({Math.round(editingSub.score)}%)</span>
               </span>
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 tracking-wider">
-                New Score (0 - {editingSub.totalPoints ?? 100})
+                New Score Percentage (0 - 100%) · {computeEarnedPoints(newScore, editingSub.totalPoints)} / {editingSub.totalPoints ?? 100} pts
               </label>
               <input
                 type="number"
                 min="0"
-                max={editingSub.totalPoints ?? 100}
+                max={100}
                 value={newScore}
                 onChange={(e) => setNewScore(Number(e.target.value))}
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-200/90 bg-white text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition"

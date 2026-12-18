@@ -35,7 +35,7 @@ mobile/
                 └── screens/
                     ├── AuthAndDashboardScreens.kt       — AuthScreen (Sign In/Register/Reset) + StudentHomeScreen
                     ├── PracticeAndSolverScreens.kt      — AI Studio, Task Solver, Essay & OCR, Speaking Lab, Adaptive CAT
-                    ├── AnalyticsEducatorProfileScreens.kt — Mastery & Leaderboard, Diagnostic Review, Teacher Portal, Profile/SSE
+                    ├── AnalyticsEducatorProfileScreens.kt — Mastery & Leaderboard, Diagnostic Review + Inline Teacher Answer/Comment Editor, Teacher Portal + Cohort Gradebook (Points by Task) drill-down, Profile/SSE
                     └── LinguaMobileApp.kt               — Material 3 Scaffold, TopAppBar alerts/CEFR, NavigationBar
 ```
 
@@ -58,7 +58,7 @@ Unit tests execute locally on JVM using **Robolectric**, **Jetpack Compose UI Te
 
 ```bash
 cd mobile
-./gradlew :app:testDebugUnitTest :app:jacocoDebugUnitTestReport :app:jacocoTestCoverageVerification :app:assembleDebug
+./gradlew :app:testDebugUnitTest :app:jacocoDebugUnitTestReport :app:jacocoTestCoverageVerification :app:jacocoCoreCoverageVerification :app:assembleDebug
 ```
 - **Output Debug APK**: `mobile/app/build/outputs/apk/debug/app-debug.apk`
-- **Coverage Gate**: `jacocoTestCoverageVerification` enforces **99% minimum Line and Instruction coverage**.
+- **Coverage Gates**: `jacocoTestCoverageVerification` enforces **99% minimum App Line coverage**, and `jacocoCoreCoverageVerification` enforces **99% minimum Core/ViewModel Instruction coverage**.

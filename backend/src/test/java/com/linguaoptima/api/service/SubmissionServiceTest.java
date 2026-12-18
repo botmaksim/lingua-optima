@@ -438,6 +438,95 @@ class SubmissionServiceTest {
     }
 
     /**
+     * @brief Verifies teacher edits to student raw text and per-question answers/correctness persist across reload.
+     */
+    @Test
+    void testOverrideScorePersistsTeacherEditedAnswersAndTextAcrossReload() {
+        Task task = Task.builder()
+            .id(UUID.randomUUID())
+            .type(TaskType.MCQ)
+            .grammarTopic("Conditionals")
+            .totalPoints(20)
+            .questions(List.of(
+                TaskQuestion.builder()
+                    .questionOrder(1)
+                    .questionText("Choose verb")
+                    .correctAnswer("went")
+                    .grammarRule("Past")
+                    .points(10)
+                    .build(),
+                TaskQuestion.builder()
+                    .questionOrder(2)
+                    .questionText("Choose modal")
+                    .correctAnswer("would")
+                    .grammarRule("Modal")
+                    .points(10)
+                    .build()
+            ))
+            .build();
+        TaskAssignment assign = TaskAssignment.builder()
+            .id(UUID.randomUUID())
+            .task(task)
+            .student(student)
+            .assignedBy(teacher)
+            .status(AssignmentStatus.SUBMITTED)
+            .build();
+        Submission sub = Submission.builder()
+            .id(UUID.randomUUID())
+            .assignment(assign)
+            .student(student)
+            .studentText("Q1: go\nQ2: would")
+            .aiScore(50.0)
+            .build();
+
+        SubmissionItemResponse edited1 = SubmissionItemResponse.builder()
+            .questionNumber(1)
+            .sentence("Choose verb")
+            .studentAnswer("went (fixed OCR)")
+            .correctAnswer("went")
+            .isCorrect(true)
+            .explanation("Accepted after review.")
+            .grammarRule("Past")
+            .points(10)
+            .build();
+        SubmissionItemResponse edited2 = SubmissionItemResponse.builder()
+            .questionNumber(2)
+            .sentence("Choose modal")
+            .studentAnswer("would")
+            .correctAnswer("would")
+            .isCorrect(false)
+            .explanation("Missing context.")
+            .grammarRule("Modal")
+            .points(10)
+            .build();
+
+        OverrideRequest req = OverrideRequest.builder()
+            .overrideScore(50.0)
+            .originalText("Q1: went (fixed OCR)\nQ2: would")
+            .teacherComment("Checked manually.")
+            .feedback("AI summary refined.")
+            .items(List.of(edited1, edited2))
+            .build();
+
+        when(submissionRepository.findById(sub.getId())).thenReturn(Optional.of(sub));
+        when(submissionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(taskAssignmentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        SubmissionResultResponse updated = submissionService.overrideScore(sub.getId(), req, teacher);
+        assertEquals("Q1: went (fixed OCR)\nQ2: would", updated.getOriginalText());
+        assertEquals(2, updated.getItems().size());
+        assertEquals("went (fixed OCR)", updated.getItems().get(0).getStudentAnswer());
+        assertTrue(updated.getItems().get(0).isCorrect());
+        assertFalse(updated.getItems().get(1).isCorrect());
+
+        SubmissionResultResponse reloaded = submissionService.getSubmissionById(sub.getId(), teacher);
+        assertEquals("went (fixed OCR)", reloaded.getItems().get(0).getStudentAnswer());
+        assertTrue(reloaded.getItems().get(0).isCorrect());
+        assertFalse(reloaded.getItems().get(1).isCorrect());
+        assertEquals("Accepted after review.", reloaded.getItems().get(0).getExplanation());
+    }
+
+    /**
      * @brief Verifies unit test scenario: override score student throws.
      */
     @Test

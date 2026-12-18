@@ -28,10 +28,16 @@ export interface StudentHomeworkResult {
   studentId: string;
   studentName: string;
   email: string;
+  /** @brief Identifier of the student's latest submission for direct inspection. */
+  submissionId?: string;
   status: string;
   score?: number;
   totalPoints: number;
   percentage?: number;
+  /** @brief Teacher manual override percentage score if reviewed. */
+  overrideScore?: number;
+  /** @brief Whether submission occurred after assignment deadline. */
+  isLate?: boolean;
   attemptsUsed: number;
   maxAttempts: number;
   submittedAt?: string;

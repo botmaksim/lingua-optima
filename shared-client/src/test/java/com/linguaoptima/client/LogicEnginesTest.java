@@ -226,6 +226,12 @@ class LogicEnginesTest {
         assertEquals(85, edu.avgScorePercent);
         assertEquals(0, DashboardAnalyticsHelper.summarizeEducator(null, null).avgScorePercent);
 
+        assertEquals("-", TextMetricsHelper.formatPointsOutOf(null, 10));
+        assertEquals("10 / 20 pts", TextMetricsHelper.formatPointsOutOf(10.0, 20));
+        assertEquals("8.5 / 10 pts", TextMetricsHelper.formatPointsOutOf(8.5, 10));
+        assertEquals("75 / 100 pts", TextMetricsHelper.formatPointsOutOf(75.0, null));
+        assertEquals("50 / 100 pts", TextMetricsHelper.formatPointsOutOf(50.0, 0));
+
         File storeFile = tmpDir.resolve("nested/drafts.json").toFile();
         OfflineDraftStore store = new OfflineDraftStore(storeFile);
         assertEquals("", store.getDraft("essay"));

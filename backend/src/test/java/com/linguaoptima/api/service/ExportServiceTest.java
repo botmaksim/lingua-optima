@@ -523,6 +523,8 @@ class ExportServiceTest {
             .assignment(cohortAssign)
             .student(student)
             .aiScore(80.0)
+            .overrideScore(80.0)
+            .isLate(true)
             .submittedAt(LocalDateTime.now())
             .build();
         Submission outsideSub = Submission.builder()
@@ -543,5 +545,8 @@ class ExportServiceTest {
         assertEquals(40.0, res.getScore());
         assertEquals(50, res.getTotalPoints());
         assertEquals(80.0, res.getPercentage());
+        assertEquals(cohortSub.getId(), res.getSubmissionId());
+        assertEquals(80.0, res.getOverrideScore());
+        assertTrue(Boolean.TRUE.equals(res.getIsLate()));
     }
 }

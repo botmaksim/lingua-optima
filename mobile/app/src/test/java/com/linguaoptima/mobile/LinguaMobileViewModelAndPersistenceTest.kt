@@ -138,6 +138,7 @@ class LinguaMobileViewModelAndPersistenceTest {
             "/api/progress/me" == path || "/api/progress/group/g1" == path -> sendJson(ex, 200, "[{\"id\":\"p1\",\"grammarTopic\":\"Passives\",\"totalAttempts\":8,\"errorCount\":2,\"masteryScore\":0.75}]")
             "/api/progress/level-up/confirm" == path -> sendJson(ex, 200, "{\"id\":\"u1\",\"cefrLevel\":\"C1\",\"role\":\"STUDENT\"}")
             "/api/leaderboard/group/g1" == path -> sendJson(ex, 200, "[{\"rank\":1,\"displayAlias\":\"AlexV\",\"cefrLevel\":\"B2\",\"completedTasks\":5,\"totalTasks\":6,\"averageScore\":92.0,\"weeklyScore\":300}]")
+            path.endsWith("/preview") -> sendJson(ex, 200, "{\"groupId\":\"g1\",\"groupName\":\"Cohort B2\",\"homeworkReports\":[{\"taskId\":\"t1\",\"grammarTopic\":\"Conditionals\",\"totalPoints\":20,\"studentResults\":[{\"studentId\":\"s1\",\"studentName\":\"Sam\",\"submissionId\":\"sub-1\",\"status\":\"GRADED\",\"score\":18.0,\"totalPoints\":20,\"percentage\":90.0}]}]}")
             path.startsWith("/api/export/group/") -> sendRaw(ex, 200, "text/csv", "student,avg\nSam,92\n")
             "/api/submissions/teacher" == path -> sendJson(ex, 200, "[{\"id\":\"sub-1\",\"studentName\":\"Sam\",\"grammarTopic\":\"Conditionals\",\"score\":82.0}]")
             path.startsWith("/api/submissions/") || path.endsWith("/complete") -> sendJson(ex, 200, "{\"id\":\"sub-1\",\"grammarTopic\":\"Essay\",\"score\":90.0,\"effectiveScore\":92.0,\"feedback\":\"Great\"}")
@@ -380,6 +381,10 @@ class LinguaMobileViewModelAndPersistenceTest {
         assertTrue(vm.uiState.value.exportedCsvPreview.orEmpty().contains("Sam,92"))
         vm.openSubmissionReview("sub-1")
         vm.overrideSubmissionScore("sub-1", 94.0, "Strong revision")
+        val edited = com.linguaoptima.client.dto.SubmissionModels.SubmissionItem().apply {
+            questionNumber = 1; studentAnswer = "went"; isCorrect = true
+        }
+        vm.overrideSubmissionScore("sub-1", 95.0, "Updated", "AI refined", listOf(edited))
         vm.createCurriculumNote("", "", CurriculumFileType.RULE)
         vm.createCurriculumNote("Inversion", "Place auxiliary before subject.", CurriculumFileType.RULE)
         vm.deleteCurriculumNote("c1")

@@ -2555,6 +2555,238 @@ describe('TaskView True/False Justification & AI Evaluation Payload', () => {
   });
 });
 
+describe('Cohort Gradebook, Submission Inspector & Deep-Link Review', () => {
+  it('displays cohort gradebook points matrix, opens 1-click Submission Inspector, and saves edited student answers, raw text, and score', async () => {
+    const { StudentGroups } = await import('../components/teacher/StudentGroups');
+    const { exportApi } = await import('../api/exportApi');
+
+    vi.spyOn(groupApi, 'getGroups').mockResolvedValue([
+      { id: 'grp-gb-1', name: 'B2 Cohort Alpha', studentCount: 1, createdAt: '2026-10-01T00:00:00Z' },
+    ] as any);
+    vi.spyOn(groupApi, 'getGroupDetails').mockResolvedValue({
+      id: 'grp-gb-1',
+      name: 'B2 Cohort Alpha',
+      studentCount: 1,
+      students: [{ id: 'stu-1', fullName: 'Alice Learner', email: 'alice@lingua.com', cefrLevel: 'B2' }],
+      pendingStudents: [],
+    } as any);
+    vi.spyOn(groupApi, 'getGroupTasks').mockResolvedValue([
+      {
+        taskId: 'task-gb-1',
+        type: 'GRAMMAR',
+        cefrLevel: 'B2',
+        grammarTopic: 'Conditionals & Modals',
+        totalPoints: 10,
+        assignedStudentCount: 1,
+        completedStudentCount: 1,
+        avgScore: 85,
+        createdAt: '2026-10-02T00:00:00Z',
+      },
+    ] as any);
+
+    const mockReport = {
+      groupId: 'grp-gb-1',
+      groupName: 'B2 Cohort Alpha',
+      generatedAt: '2026-10-10T10:00:00Z',
+      activeStudentCount: 1,
+      assignedHomeworkCount: 1,
+      totalSubmissionsCount: 1,
+      groupAverageScore: 85,
+      studentSummaries: [
+        {
+          studentId: 'stu-1',
+          studentName: 'Alice Learner',
+          email: 'alice@lingua.com',
+          cefrLevel: 'B2',
+          completedTasks: 1,
+          totalTasks: 1,
+          averageScore: 85,
+          submissionCount: 1,
+        },
+      ],
+      homeworkReports: [
+        {
+          taskId: 'task-gb-1',
+          grammarTopic: 'Conditionals & Modals',
+          taskType: 'GRAMMAR',
+          cefrLevel: 'B2',
+          totalPoints: 10,
+          assignedStudentCount: 1,
+          submittedCount: 1,
+          studentResults: [
+            {
+              studentId: 'stu-1',
+              studentName: 'Alice Learner',
+              email: 'alice@lingua.com',
+              submissionId: 'sub-gb-1',
+              status: 'GRADED',
+              score: 8.5,
+              percentage: 85,
+              totalPoints: 10,
+              overrideScore: 85,
+              isLate: false,
+              attemptsUsed: 1,
+              maxAttempts: 2,
+            },
+          ],
+        },
+      ],
+    };
+    const reportSpy = vi.spyOn(exportApi, 'getGroupReportPreview').mockResolvedValue(mockReport as any);
+
+    const subDetail = {
+      id: 'sub-gb-1',
+      studentId: 'stu-1',
+      studentName: 'Alice Learner',
+      grammarTopic: 'Conditionals & Modals',
+      taskType: 'GRAMMAR',
+      score: 85,
+      effectiveScore: 85,
+      totalPoints: 10,
+      originalText: 'If I would have known earlier.',
+      feedback: 'Minor modal tense slip.',
+      teacherComment: 'Review 3rd conditional.',
+      submittedAt: '2026-10-08T10:00:00Z',
+      items: [
+        {
+          questionNumber: 1,
+          sentence: 'If I _____ earlier, I would have helped.',
+          studentAnswer: 'would have known',
+          correctAnswer: 'had known',
+          isCorrect: false,
+          explanation: 'Use past perfect in the if-clause.',
+        },
+      ],
+      corrections: [
+        {
+          original: 'would have known',
+          corrected: 'had known',
+          grammarRule: 'Third Conditional',
+          explanation: 'No would in the if-clause.',
+        },
+      ],
+      aiAnalysis: {
+        summary: 'Strong structure overall.',
+        strengths: ['Main clause'],
+        weaknesses: ['If-clause tense'],
+        recommendations: 'Practice past perfect.',
+      },
+    };
+
+    const getSubSpy = vi.spyOn(submissionApi, 'getSubmissionById').mockResolvedValue(subDetail as any);
+    const overrideSpy = vi.spyOn(submissionApi, 'overrideScore').mockResolvedValue({
+      ...subDetail,
+      overrideScore: 95,
+      effectiveScore: 95,
+    } as any);
+
+    render(
+      <MemoryRouter initialEntries={['/teacher/groups?groupId=grp-gb-1&tab=gradebook']}>
+        <StudentGroups />
+      </MemoryRouter>
+    );
+
+    const ptsCellBtn = await screen.findByRole('button', { name: /8\.5 \/ 10 pts/i });
+    fireEvent.click(ptsCellBtn);
+
+    await waitFor(() => {
+      expect(getSubSpy).toHaveBeenCalledWith('sub-gb-1');
+    });
+    expect(await screen.findByText(/Review 3rd conditional\./i)).toBeInTheDocument();
+
+    // Edit question 1 student answer and toggle correctness
+    fireEvent.click(screen.getByRole('button', { name: /Edit Answer/i }));
+    const ansInput = screen.getByDisplayValue('would have known');
+    fireEvent.change(ansInput, { target: { value: 'had known (teacher corrected)' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Apply$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Incorrect · Click to Accept/i }));
+
+    // Edit raw student text
+    fireEvent.click(screen.getByRole('button', { name: /Edit Student Text/i }));
+    const rawArea = screen.getByDisplayValue('If I would have known earlier.');
+    fireEvent.change(rawArea, { target: { value: 'If I had known earlier.' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Text/i }));
+
+    // Save changes via SubmissionDetailInspector
+    fireEvent.click(screen.getByRole('button', { name: /Save Diagnostic Adjustments/i }));
+
+    await waitFor(() => {
+      expect(overrideSpy).toHaveBeenCalledWith(
+        'sub-gb-1',
+        expect.objectContaining({
+          originalText: 'If I had known earlier.',
+          items: expect.arrayContaining([
+            expect.objectContaining({
+              studentAnswer: 'had known (teacher corrected)',
+              isCorrect: true,
+            }),
+          ]),
+        })
+      );
+      expect(reportSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
+
+    // Verify Roster and Assigned Tasks views expose quick scores as well
+    fireEvent.click(screen.getByRole('button', { name: /close submission inspector/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Students & Roster/i }));
+    expect(await screen.findByRole('button', { name: /Conditionals & Modals:\s*8\.5\/10 pts/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Assigned Tasks/i }));
+    const toggleScoresBtn = await screen.findByRole('button', { name: /Student Scores/i });
+    fireEvent.click(toggleScoresBtn);
+    expect(await screen.findByText(/8\.5 \/ 10 pts/i)).toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+
+  it('SubmissionsReview deep-links to ?submissionId=...&fromGroup=... with back link to Cohort Gradebook', async () => {
+    vi.restoreAllMocks();
+    const { SubmissionsReview } = await import('../components/teacher/SubmissionsReview');
+
+    vi.spyOn(groupApi, 'getGroups').mockResolvedValue([
+      { id: 'grp-gb-1', name: 'B2 Cohort Alpha', studentCount: 1, createdAt: '2026-10-01T00:00:00Z' },
+    ] as any);
+    vi.spyOn(submissionApi, 'getTeacherSubmissions').mockResolvedValue([
+      {
+        id: 'sub-deep-1',
+        studentId: 'stu-1',
+        studentName: 'Alice Learner',
+        studentEmail: 'alice@lingua.com',
+        grammarTopic: 'Conditionals & Modals',
+        cefrLevel: 'B2',
+        taskType: 'GRAMMAR',
+        submissionType: 'TEXT',
+        score: 80,
+        effectiveScore: 80,
+        totalPoints: 20,
+        originalText: 'Deep linked answer text',
+        feedback: 'Check modal verb.',
+        submittedAt: '2026-10-09T12:00:00Z',
+        items: [
+          {
+            questionNumber: 1,
+            sentence: 'Question one prompt',
+            studentAnswer: 'could go',
+            correctAnswer: 'could go',
+            isCorrect: true,
+          },
+        ],
+        corrections: [],
+      },
+    ] as any);
+
+    render(
+      <MemoryRouter initialEntries={['/teacher/submissions?submissionId=sub-deep-1&fromGroup=grp-gb-1']}>
+        <SubmissionsReview />
+      </MemoryRouter>
+    );
+
+    const backLink = await screen.findByRole('link', { name: /Back to Cohort Gradebook/i });
+    expect(backLink).toHaveAttribute('href', '/teacher/groups?groupId=grp-gb-1&tab=gradebook');
+    expect(await screen.findByText(/Question one prompt/i)).toBeInTheDocument();
+  });
+});
+
+
 
 
 

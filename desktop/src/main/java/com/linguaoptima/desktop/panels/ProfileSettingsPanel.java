@@ -344,6 +344,7 @@ public class ProfileSettingsPanel extends JPanel {
         }
         runner.runAsync(() -> {
             sessionController.getApiClient().deleteAccount();
+            sessionController.logout();
             return null;
         }, v -> {
             dialogs.showInfo(this, "Account Deleted", "Your account has been permanently removed.");

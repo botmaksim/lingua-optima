@@ -155,6 +155,24 @@ public final class PanelTestSupport {
         tr.getCloneTemplateBtn().doClick();
         tr.getSubmissionsTable().clearSelection();
         tr.getSaveOverrideBtn().doClick();
+        tr.getGradebookTable().clearSelection();
+        tr.getOpenGradebookSubBtn().doClick();
+        if (tr.getGradebookTable().getRowCount() > 0) {
+            tr.getGradebookTable().getModel().isCellEditable(0, 0);
+        }
+        if (tr.getGradebookTable().getRowCount() > 2) {
+            tr.getGradebookTable().setRowSelectionInterval(2, 2);
+            tr.getOpenGradebookSubBtn().doClick();
+        }
+        if (tr.getGradebookTable().getRowCount() > 1) {
+            tr.getGradebookTable().setRowSelectionInterval(1, 1);
+            tr.getOpenGradebookSubBtn().doClick();
+        }
+        if (tr.getGradebookTable().getRowCount() > 0) {
+            tr.getGradebookTable().setRowSelectionInterval(0, 0);
+            tr.getOpenGradebookSubBtn().doClick();
+            tr.getSaveOverrideBtn().doClick();
+        }
         tr.getCurriculumTable().clearSelection();
         tr.getDeleteCurriculumBtn().doClick();
         setOpenFiles.accept(new java.io.File[0]);
@@ -222,6 +240,10 @@ public final class PanelTestSupport {
             tr.getSubmissionsTable().setRowSelectionInterval(0, 0);
         }
         tr.getSaveOverrideBtn().doClick();
+        if (tr.getGradebookTable().getRowCount() > 0) {
+            tr.getGradebookTable().setRowSelectionInterval(0, 0);
+            tr.getOpenGradebookSubBtn().doClick();
+        }
         tr.getStatsGroupsLbl();
         tr.getCurrTopicField().setText("");
         tr.getAddCurriculumBtn().doClick();
@@ -322,5 +344,9 @@ public final class PanelTestSupport {
         failFlag.set(false);
         pr.getLogoutAllBtn().doClick();
         pr.getDeleteAccountBtn().doClick();
+    }
+
+    public static void exerciseBadDraftRetry(StudentWorkspacePanel badDraftPanel) {
+        badDraftPanel.getRetryOfflineBtn().doClick();
     }
 }

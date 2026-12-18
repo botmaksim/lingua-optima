@@ -184,7 +184,7 @@ class MainContentPaneAndWorkspacesTest {
             sendJson(ex, 200, "{\"id\":\"u1\",\"cefrLevel\":\"C1\",\"role\":\"STUDENT\"}");
             return;
         }
-        if ("/api/leaderboard/group/g1".equals(path)) {
+        if (path.startsWith("/api/leaderboard/group/")) {
             if (noPendingTasksMode.get()) {
                 sendJson(ex, 500, "{\"status\":500}");
                 return;
@@ -197,7 +197,7 @@ class MainContentPaneAndWorkspacesTest {
             return;
         }
         if (path.endsWith("/preview")) {
-            sendJson(ex, 200, "{\"groupId\":\"g1\",\"groupName\":\"Academic B2\",\"activeStudentCount\":1,\"homeworkReports\":[{\"taskId\":\"t1\"}]}");
+            sendJson(ex, 200, "{\"groupId\":\"g1\",\"groupName\":\"Academic B2\",\"activeStudentCount\":1,\"homeworkReports\":[{\"taskId\":\"t1\",\"grammarTopic\":\"Conditionals\",\"totalPoints\":20,\"studentResults\":[{\"studentId\":\"s1\",\"studentName\":\"Sam\",\"email\":\"s@b.com\",\"submissionId\":\"sub-1\",\"status\":\"GRADED\",\"score\":18.0,\"totalPoints\":20,\"percentage\":90.0,\"teacherComment\":\"Strong\"},{\"studentId\":\"s2\",\"status\":\"PENDING\",\"totalPoints\":20},{\"studentId\":\"s3\",\"studentName\":\"Mia\",\"submissionId\":\"sub-remote-99\",\"status\":\"GRADED\",\"totalPoints\":20,\"percentage\":85.0}]}]}");
             return;
         }
         if ("/api/submissions/teacher".equals(path)) {
@@ -205,7 +205,7 @@ class MainContentPaneAndWorkspacesTest {
             return;
         }
         if (path.startsWith("/api/submissions/") && !path.contains("text") && !path.contains("image")) {
-            sendJson(ex, 200, "{\"id\":\"sub-1\",\"studentName\":\"Sam\",\"grammarTopic\":\"Conditionals\",\"submissionType\":\"TEXT\",\"score\":88.0,\"effectiveScore\":92.0,\"overrideScore\":92.0,\"teacherComment\":\"Updated\"}");
+            sendJson(ex, 200, "{\"id\":\"sub-1\",\"studentName\":\"Sam\",\"grammarTopic\":\"Conditionals\",\"submissionType\":\"TEXT\",\"score\":88.0,\"effectiveScore\":92.0,\"overrideScore\":92.0,\"teacherComment\":\"Updated\",\"items\":[{\"questionNumber\":1,\"sentence\":\"Q1\",\"studentAnswer\":\"go\",\"correctAnswer\":\"went\",\"isCorrect\":false,\"explanation\":\"Past tense\"}]}");
             return;
         }
         if ("/api/submissions/text".equals(path) || "/api/submissions/image".equals(path)) {
@@ -369,7 +369,16 @@ class MainContentPaneAndWorkspacesTest {
         com.linguaoptima.desktop.panels.StudentWorkspacePanel noDraftPanel =
             new com.linguaoptima.desktop.panels.StudentWorkspacePanel(controller, null, BackgroundTaskRunner.SYNCHRONOUS, dialogs);
         PanelTestSupport.exerciseNullDraftAndAccessors(withDraft.getStudentPanel(), noDraftPanel);
+        com.linguaoptima.desktop.panels.StudentWorkspacePanel badDraftPanel =
+            new com.linguaoptima.desktop.panels.StudentWorkspacePanel(controller, new OfflineDraftStore(tmpDir.toFile()), BackgroundTaskRunner.SYNCHRONOUS, dialogs);
+        PanelTestSupport.exerciseBadDraftRetry(badDraftPanel);
         noPendingTasksMode.set(false);
+        client.setBaseUrl("http://127.0.0.1:1");
+        restored.stopNotificationStream();
+        Thread.sleep(100);
+        restored.startNotificationStream();
+        Thread.sleep(120);
+        client.setBaseUrl(baseUrl);
         PanelTestSupport.exerciseSecurityExit(root.getProfilePanel(), forceApiFailure);
         root.getLogoutBtn().doClick();
         withDraft.getProfilePanel().refreshData(); // unauthenticated null user branch

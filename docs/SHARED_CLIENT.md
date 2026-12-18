@@ -37,9 +37,9 @@ Both native clients consume the exact same compiled `:shared-client` artifact vi
 | Package | Primary Classes | Responsibility |
 | :--- | :--- | :--- |
 | `com.linguaoptima.client.model.enums` | `AIProvider`, `CefrLevel`, `ClientEnums` | 9 AI providers + model defaults, 6 CEFR levels with ladder percents and colors, 10 domain enums. |
-| `com.linguaoptima.client.dto` | `AuthModels`, `TaskModels`, `SubmissionModels`, `EducatorModels` | Jackson DTO records matching every Spring Boot controller JSON contract (including `@JsonProperty`/`@JsonAlias` boolean mappings). |
+| `com.linguaoptima.client.dto` | `AuthModels`, `TaskModels`, `SubmissionModels`, `EducatorModels` | Jackson DTO records matching every Spring Boot controller JSON contract (including `@JsonProperty`/`@JsonAlias` boolean mappings, `StudentHomeworkResult.submissionId`/`overrideScore`/`isLate`, and `OverridePayload.originalText`). |
 | `com.linguaoptima.client.net` | `LinguaOptimaApiClient`, `OkHttpTransport`, `HttpTransport`, `JsonCodec`, `TokenPersistence`, `SseNotificationClient`, `ApiException` | OkHttp HTTP client supporting `PATCH` + `DELETE`-with-body, SSE parser, cookie/token persistence (`InMemory`, `PropertiesFile`), and typed API errors (recognizing `504`/`524` gateway timeouts). |
-| `com.linguaoptima.client.logic` | `AppSessionController`, `TaskSolverEngine`, `PhoneticAlignmentEngine`, `DashboardAnalyticsHelper`, `OfflineDraftStore`, `AiModelCatalog`, `TextMetricsHelper` | Session/role observer, card-focus state machine with teacher homework locking, phonetic alignment, KPI aggregation, draft queue, curated/live AI model catalog, word/email/password helpers. |
+| `com.linguaoptima.client.logic` | `AppSessionController`, `TaskSolverEngine`, `PhoneticAlignmentEngine`, `DashboardAnalyticsHelper`, `OfflineDraftStore`, `AiModelCatalog`, `TextMetricsHelper` | Session/role observer, card-focus state machine with teacher homework locking, phonetic alignment, KPI aggregation, draft queue, curated/live AI model catalog, points/word/email/password helpers (`TextMetricsHelper.formatPointsOutOf`). |
 
 ---
 

@@ -12,12 +12,17 @@ import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 /**
  * @brief Detailed diagnostic report panel shared across Student Submission Review and Teacher Submission Inspector.
  */
 public class SubmissionReviewPanel extends JPanel {
+    private boolean teacherEditable = false;
+    private List<SubmissionItem> currentItems = Collections.emptyList();
     private final JLabel titleLabel = new JLabel("Submission Diagnostic Report");
     private final JLabel scoreBadge = new JLabel("—");
     private final JLabel metaLabel = new JLabel("Select or complete an exercise to inspect feedback.");
@@ -29,7 +34,7 @@ public class SubmissionReviewPanel extends JPanel {
     ) {
         @Override
         public boolean isCellEditable(int row, int column) {
-            return false;
+            return teacherEditable && (column == 2 || column == 4 || column == 5);
         }
     };
     private final DefaultTableModel correctionsModel = new DefaultTableModel(
@@ -121,6 +126,7 @@ public class SubmissionReviewPanel extends JPanel {
         correctionsModel.setRowCount(0);
 
         if (result == null) {
+            currentItems = Collections.emptyList();
             titleLabel.setText("Submission Diagnostic Report");
             scoreBadge.setText("—");
             metaLabel.setText("No submission loaded.");
@@ -178,6 +184,7 @@ public class SubmissionReviewPanel extends JPanel {
         }
         aiInsightsArea.setText(aiTxt.toString().trim());
 
+        currentItems = result.items != null ? new ArrayList<>(result.items) : Collections.emptyList();
         if (result.items != null) {
             for (SubmissionItem item : result.items) {
                 String status = item.isSkipped ? "SKIPPED" : (item.isCorrect ? "CORRECT" : "INCORRECT");
@@ -201,6 +208,44 @@ public class SubmissionReviewPanel extends JPanel {
                 });
             }
         }
+    }
+
+    /**
+     * @brief Enables or disables inline editing of student answers, statuses, explanations, and AI feedback text.
+     * @param editable True to unlock educator inline editing cells.
+     */
+    public void setTeacherEditable(boolean editable) {
+        this.teacherEditable = editable;
+        feedbackArea.setEditable(editable);
+    }
+
+    /**
+     * @brief Exports the current table-edited question items preserving points, options, and grammar rules.
+     * @return List of edited SubmissionItem DTOs ready for OverridePayload persistence.
+     */
+    public List<SubmissionItem> exportEditedItems() {
+        List<SubmissionItem> out = new ArrayList<>();
+        int count = Math.min(itemsModel.getRowCount(), currentItems.size());
+        for (int i = 0; i < count; i++) {
+            SubmissionItem src = currentItems.get(i);
+            SubmissionItem copy = new SubmissionItem();
+            copy.questionNumber = src.questionNumber;
+            copy.sentence = src.sentence;
+            copy.correctAnswer = src.correctAnswer;
+            copy.grammarRule = src.grammarRule;
+            copy.points = src.points;
+            copy.options = src.options;
+            Object ansObj = itemsModel.getValueAt(i, 2);
+            Object statusObj = itemsModel.getValueAt(i, 4);
+            Object explObj = itemsModel.getValueAt(i, 5);
+            copy.studentAnswer = ansObj != null ? String.valueOf(ansObj) : src.studentAnswer;
+            String stStr = statusObj != null ? String.valueOf(statusObj).trim() : "";
+            copy.isCorrect = "CORRECT".equalsIgnoreCase(stStr) || "true".equalsIgnoreCase(stStr);
+            copy.isSkipped = "SKIPPED".equalsIgnoreCase(stStr);
+            copy.explanation = explObj != null ? String.valueOf(explObj) : src.explanation;
+            out.add(copy);
+        }
+        return out;
     }
 
     JLabel getScoreBadge() { return scoreBadge; }

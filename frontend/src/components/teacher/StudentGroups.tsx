@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Plus,
   Trash2,
@@ -19,6 +19,8 @@ import {
   EyeOff,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   Filter,
   RotateCcw,
   FileText,
@@ -26,15 +28,22 @@ import {
   ArrowRightLeft,
   BookOpen,
   Bookmark,
+  Award,
 } from 'lucide-react';
 import { groupApi } from '../../api/groupApi';
 import { userApi } from '../../api/userApi';
 import { taskApi } from '../../api/taskApi';
+import { exportApi } from '../../api/exportApi';
+import { submissionApi } from '../../api/submissionApi';
 import { Group, GroupTask } from '../../types/group';
+import { GroupReportResponse, HomeworkReport, StudentHomeworkResult } from '../../types/export';
+import { SubmissionResult } from '../../types/submission';
 import { User, CefrLevel } from '../../types/user';
 import { CefrBadge } from '../common/CefrBadge';
 import { LoadingSpinner } from '../common/LoadingSpinner';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { SubmissionDetailInspector } from './SubmissionDetailInspector';
+import { CohortGradebookView, formatPointsValue } from './CohortGradebookView';
 import { useNotificationStore } from '../../store/notificationStore';
 import { useUIStore } from '../../store/uiStore';
 
@@ -46,6 +55,9 @@ const CEFR_ORDER: Record<string, number> = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, 
  */
 export const StudentGroups: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialGroupId = searchParams.get('groupId');
+  const initialTab = searchParams.get('tab');
   const { addToast } = useNotificationStore();
   const { openUpgradeWall } = useUIStore();
   const [groups, setGroups] = useState<Group[]>([]);
@@ -88,10 +100,31 @@ export const StudentGroups: React.FC = () => {
   const [studentPage, setStudentPage] = useState(1);
   const [studentPageSize, setStudentPageSize] = useState(10);
 
-  // Cohort primary tab (Roster vs Assigned Tasks)
-  const [cohortMainTab, setCohortMainTab] = useState<'roster' | 'tasks'>('roster');
+  // Cohort primary tab (Roster vs Gradebook Matrix vs Assigned Tasks)
+  const [cohortMainTab, setCohortMainTab] = useState<'roster' | 'gradebook' | 'tasks'>(
+    initialTab === 'gradebook' ? 'gradebook' : initialTab === 'tasks' ? 'tasks' : 'roster'
+  );
   const [groupTasks, setGroupTasks] = useState<GroupTask[]>([]);
   const [isLoadingTasks, setIsLoadingTasks] = useState<boolean>(false);
+  const [groupReport, setGroupReport] = useState<GroupReportResponse | null>(null);
+  const [isLoadingReport, setIsLoadingReport] = useState<boolean>(false);
+
+  // Gradebook filters & per-task score breakdown state
+  const [gradebookSearch, setGradebookSearch] = useState('');
+  const [gradebookTaskFilter, setGradebookTaskFilter] = useState<string>('ALL');
+  const [gradebookStatusFilter, setGradebookStatusFilter] = useState<'ALL' | 'GRADED_ONLY' | 'PENDING' | 'OVERDUE'>('ALL');
+  const [expandedTaskScoresId, setExpandedTaskScoresId] = useState<string | null>(null);
+
+  // Direct Student Submission Full-View & Edit Inspector Modal
+  const [inspectingSubmission, setInspectingSubmission] = useState<SubmissionResult | null>(null);
+  const [inspectingMeta, setInspectingMeta] = useState<{
+    taskId: string;
+    taskTitle: string;
+    studentName: string;
+    studentEmail: string;
+    totalPoints: number;
+  } | null>(null);
+  const [isLoadingSubmission, setIsLoadingSubmission] = useState<boolean>(false);
 
   // Transfer / Move task modal state
   const [transferModalTask, setTransferModalTask] = useState<GroupTask | null>(null);
@@ -116,6 +149,18 @@ export const StudentGroups: React.FC = () => {
     onConfirm: () => {},
   });
 
+  const loadGroupReport = async (id: string) => {
+    setIsLoadingReport(true);
+    try {
+      const report = await exportApi.getGroupReportPreview(id);
+      setGroupReport(report);
+    } catch {
+      setGroupReport(null);
+    } finally {
+      setIsLoadingReport(false);
+    }
+  };
+
   /**
    * @brief Loads all tasks assigned to the selected cohort.
    * @param id Cohort identifier.
@@ -129,6 +174,41 @@ export const StudentGroups: React.FC = () => {
       console.error('Failed to load group tasks:', err);
     } finally {
       setIsLoadingTasks(false);
+    }
+  };
+
+  /**
+   * @brief Opens full submission viewer and inline editor modal from any gradebook or task score click.
+   * @param hw Homework report metadata.
+   * @param res Student result cell containing submissionId.
+   */
+  const handleOpenSubmissionInspector = async (hw: HomeworkReport, res: StudentHomeworkResult) => {
+    if (!res.submissionId) return;
+    setInspectingMeta({
+      taskId: hw.taskId,
+      taskTitle: hw.grammarTopic || hw.taskType,
+      studentName: res.studentName,
+      studentEmail: res.email,
+      totalPoints: res.totalPoints || hw.totalPoints || 100,
+    });
+    setIsLoadingSubmission(true);
+    setInspectingSubmission(null);
+    try {
+      const fullSub = await submissionApi.getSubmissionById(res.submissionId);
+      setInspectingSubmission({
+        ...fullSub,
+        totalPoints: fullSub.totalPoints ?? (res.totalPoints || hw.totalPoints || 100),
+      });
+    } catch (err: any) {
+      console.error('Failed to open student submission:', err);
+      addToast({
+        type: 'error',
+        title: 'Load Failed',
+        message: err?.response?.data?.message || 'Could not load full student submission.',
+      });
+      setInspectingMeta(null);
+    } finally {
+      setIsLoadingSubmission(false);
     }
   };
 
@@ -172,7 +252,8 @@ export const StudentGroups: React.FC = () => {
       const data = await groupApi.getGroups();
       setGroups(data);
       if (data.length > 0 && !selectedGroup) {
-        loadGroupDetails(data[0].id);
+        const requested = initialGroupId ? data.find((g) => g.id === initialGroupId) : null;
+        loadGroupDetails((requested || data[0]).id);
       }
     } catch (err) {
       console.error('Failed to load groups:', err);
@@ -182,7 +263,7 @@ export const StudentGroups: React.FC = () => {
   };
 
   /**
-   * @brief Loads comprehensive details for a single cohort including rosters and tasks.
+   * @brief Loads comprehensive details for a single cohort including rosters, gradebook report, and tasks.
    * @param id Cohort identifier.
    */
   const loadGroupDetails = async (id: string) => {
@@ -190,6 +271,7 @@ export const StudentGroups: React.FC = () => {
       const details = await groupApi.getGroupDetails(id);
       setSelectedGroup(details);
       loadGroupTasks(id);
+      loadGroupReport(id);
     } catch (err) {
       console.error('Failed to load group details:', err);
     }
@@ -701,9 +783,9 @@ export const StudentGroups: React.FC = () => {
                 </div>
               </div>
 
-              {/* Primary Cohort View Tabs: Students & Roster vs Assigned Tasks */}
+              {/* Primary Cohort View Tabs: Students & Roster vs Gradebook & Scores vs Assigned Tasks */}
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                <div className="flex items-center space-x-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setCohortMainTab('roster')}
@@ -719,6 +801,24 @@ export const StudentGroups: React.FC = () => {
                       cohortMainTab === 'roster' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
                     }`}>
                       {selectedGroup.studentCount}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCohortMainTab('gradebook')}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-2 ${
+                      cohortMainTab === 'gradebook'
+                        ? 'bg-primary text-white shadow-sm'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    <Award className="w-4 h-4" />
+                    <span>Gradebook & Scores</span>
+                    <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                      cohortMainTab === 'gradebook' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+                    }`}>
+                      {groupReport?.homeworkReports?.length ?? groupTasks.length}
                     </span>
                   </button>
 
@@ -980,53 +1080,101 @@ export const StudentGroups: React.FC = () => {
                   <div className="divide-y divide-slate-100">
                     {paginatedStudents.map((student) => {
                       const isHidden = hiddenStudentIds.has(student.id);
+                      const studentSummary = groupReport?.studentSummaries?.find((s) => s.studentId === student.id);
+                      const studentScores = (groupReport?.homeworkReports || [])
+                        .map((hw) => ({
+                          hw,
+                          res: hw.studentResults.find((r) => r.studentId === student.id),
+                        }))
+                        .filter((entry): entry is { hw: HomeworkReport; res: StudentHomeworkResult } =>
+                          Boolean(entry.res && entry.res.status !== 'NOT_ASSIGNED')
+                        );
 
                       return (
                         <div
                           key={student.id}
-                          className="py-3 flex items-center justify-between hover:bg-slate-50/50 px-2 rounded-xl transition"
+                          className="py-3 flex flex-col gap-2 hover:bg-slate-50/50 px-2 rounded-xl transition"
                         >
-                          <div className="space-y-0.5">
-                            <div className="flex items-center space-x-2">
-                              <span className="text-sm font-bold text-slate-800">{student.fullName}</span>
+                          <div className="flex items-center justify-between">
+                            <div className="space-y-0.5">
+                              <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+                                <span className="text-sm font-bold text-slate-800">{student.fullName}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenRename(student)}
+                                  className="p-1 rounded-lg text-slate-400 hover:text-primary hover:bg-slate-100 transition"
+                                  title="Rename student for reports & review"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                                {student.cefrLevel && <CefrBadge level={student.cefrLevel} size="sm" />}
+                                {studentSummary && (
+                                  <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-primary text-[10px] font-bold">
+                                    {studentSummary.completedTasks}/{studentSummary.totalTasks} tasks · Avg {studentSummary.averageScore != null ? `${Math.round(studentSummary.averageScore)}%` : '—'}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-xs text-slate-400">{student.email}</span>
+                            </div>
+
+                            <div className="flex items-center space-x-1">
+                              {/* Hide / Unhide Action */}
                               <button
                                 type="button"
-                                onClick={() => handleOpenRename(student)}
-                                className="p-1 rounded-lg text-slate-400 hover:text-primary hover:bg-slate-100 transition"
-                                title="Rename student for reports & review"
+                                onClick={() => handleToggleHideStudent(student.id)}
+                                className={`p-1.5 rounded-lg text-xs font-semibold transition ${
+                                  isHidden
+                                    ? 'text-amber-700 bg-amber-50 hover:bg-amber-100'
+                                    : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
+                                }`}
+                                title={isHidden ? 'Unhide student (restore to active)' : 'Hide student from active list'}
                               >
-                                <Edit3 className="w-3.5 h-3.5" />
+                                {isHidden ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
                               </button>
-                              {student.cefrLevel && <CefrBadge level={student.cefrLevel} size="sm" />}
+
+                              {/* Remove from cohort */}
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveStudent(student.id)}
+                                className="text-slate-400 hover:text-rose-600 transition p-1.5 rounded-lg hover:bg-rose-50"
+                                title="Remove student (soft-delete)"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
                             </div>
-                            <span className="text-xs text-slate-400">{student.email}</span>
                           </div>
 
-                          <div className="flex items-center space-x-1">
-                            {/* Hide / Unhide Action */}
-                            <button
-                              type="button"
-                              onClick={() => handleToggleHideStudent(student.id)}
-                              className={`p-1.5 rounded-lg text-xs font-semibold transition ${
-                                isHidden
-                                  ? 'text-amber-700 bg-amber-50 hover:bg-amber-100'
-                                  : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
-                              }`}
-                              title={isHidden ? 'Unhide student (restore to active)' : 'Hide student from active list'}
-                            >
-                              {isHidden ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                            </button>
-
-                            {/* Remove from cohort */}
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveStudent(student.id)}
-                              className="text-slate-400 hover:text-rose-600 transition p-1.5 rounded-lg hover:bg-rose-50"
-                              title="Remove student (soft-delete)"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
+                          {studentScores.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pl-0.5">
+                              {studentScores.map(({ hw, res }) => {
+                                const hasSub = Boolean(res.submissionId);
+                                const maxPts = res.totalPoints || hw.totalPoints || 100;
+                                return (
+                                  <button
+                                    key={hw.taskId}
+                                    type="button"
+                                    disabled={!hasSub}
+                                    onClick={() => handleOpenSubmissionInspector(hw, res)}
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition ${
+                                      hasSub
+                                        ? 'bg-white hover:bg-indigo-50 border-slate-200 hover:border-primary/40 text-slate-700 cursor-pointer shadow-2xs'
+                                        : 'bg-slate-50 border-slate-200/70 text-slate-400 cursor-default'
+                                    }`}
+                                    title={hasSub ? `Open ${student.fullName}'s submission for ${hw.grammarTopic}` : 'Not submitted yet'}
+                                  >
+                                    <span className="truncate max-w-[140px]">{hw.grammarTopic || hw.taskType}:</span>
+                                    {res.score != null ? (
+                                      <span className="font-mono font-bold text-primary">
+                                        {formatPointsValue(res.score)}/{maxPts} pts
+                                      </span>
+                                    ) : (
+                                      <span className="text-[10px] font-bold">{res.status}</span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -1088,6 +1236,19 @@ export const StudentGroups: React.FC = () => {
                 )}
               </div>
             </>
+          ) : cohortMainTab === 'gradebook' ? (
+            <CohortGradebookView
+              group={selectedGroup}
+              report={groupReport}
+              isLoading={isLoadingReport}
+              search={gradebookSearch}
+              onSearchChange={setGradebookSearch}
+              taskFilter={gradebookTaskFilter}
+              onTaskFilterChange={setGradebookTaskFilter}
+              statusFilter={gradebookStatusFilter}
+              onStatusFilterChange={setGradebookStatusFilter}
+              onInspectResult={handleOpenSubmissionInspector}
+            />
           ) : (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
@@ -1115,7 +1276,10 @@ export const StudentGroups: React.FC = () => {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {groupTasks.map((t) => (
+                  {groupTasks.map((t) => {
+                    const matchedReport = groupReport?.homeworkReports?.find((hw) => hw.taskId === t.taskId);
+                    const isScoresOpen = expandedTaskScoresId === t.taskId;
+                    return (
                     <div
                       key={t.taskId}
                       className="p-4 rounded-2xl bg-white border border-slate-200/80 hover:border-slate-300 shadow-sm space-y-3 transition"
@@ -1133,6 +1297,18 @@ export const StudentGroups: React.FC = () => {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                          {matchedReport && (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedTaskScoresId(isScoresOpen ? null : t.taskId)}
+                              className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50 text-primary text-xs font-bold transition shadow-xs"
+                            >
+                              <Award className="w-3.5 h-3.5" />
+                              <span>Student Scores</span>
+                              {isScoresOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             onClick={() => handleEditTask(t.taskId)}
@@ -1196,8 +1372,49 @@ export const StudentGroups: React.FC = () => {
                           </span>
                         </div>
                       </div>
+
+                      {isScoresOpen && matchedReport && (
+                        <div className="pt-3 border-t border-slate-100 space-y-2">
+                          <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                            Enrolled Student Results · Out of {matchedReport.totalPoints} pts
+                          </div>
+                          <div className="divide-y divide-slate-100 rounded-xl border border-slate-100 bg-slate-50/50">
+                            {matchedReport.studentResults.map((res) => {
+                              const hasSub = Boolean(res.submissionId);
+                              const maxPts = res.totalPoints || matchedReport.totalPoints || 100;
+                              return (
+                                <div key={res.studentId} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                  <div>
+                                    <span className="font-bold text-slate-800">{res.studentName}</span>
+                                    <span className="text-[11px] text-slate-400 ml-2">{res.email}</span>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    {res.score != null ? (
+                                      <span className="font-mono font-bold text-primary bg-indigo-50 px-2 py-0.5 rounded-lg">
+                                        {formatPointsValue(res.score)} / {maxPts} pts ({Math.round(res.percentage ?? 0)}%)
+                                      </span>
+                                    ) : (
+                                      <span className="text-[11px] font-semibold text-slate-500">{res.status}</span>
+                                    )}
+                                    {hasSub && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenSubmissionInspector(matchedReport, res)}
+                                        className="px-2.5 py-1 rounded-lg bg-primary hover:bg-primary-hover text-white text-[11px] font-bold transition"
+                                      >
+                                        Inspect & Edit
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1440,6 +1657,72 @@ export const StudentGroups: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Full Student Submission Viewer & Editor Modal (triggered from Gradebook or Roster/Tasks) */}
+      {inspectingMeta && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-3 sm:p-6 animate-in fade-in duration-150"
+          onClick={() => {
+            setInspectingMeta(null);
+            setInspectingSubmission(null);
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="gradebook-inspector-title"
+        >
+          <div
+            className="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200/80 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-slate-50/70">
+              <div className="min-w-0">
+                <div className="text-[10px] font-black uppercase tracking-wider text-primary">
+                  {inspectingMeta.taskTitle} · Max {inspectingMeta.totalPoints} pts
+                </div>
+                <h3 id="gradebook-inspector-title" className="text-base font-black text-slate-900 truncate">
+                  {inspectingMeta.studentName}
+                  {inspectingMeta.studentEmail && (
+                    <span className="text-xs font-normal text-slate-500 ml-2">({inspectingMeta.studentEmail})</span>
+                  )}
+                </h3>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setInspectingMeta(null);
+                  setInspectingSubmission(null);
+                }}
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition shrink-0"
+                aria-label="Close submission inspector"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto flex-1">
+              {isLoadingSubmission ? (
+                <LoadingSpinner size="md" message="Loading student answer and grading details..." />
+              ) : inspectingSubmission ? (
+                <SubmissionDetailInspector
+                  submission={inspectingSubmission}
+                  onSubmissionUpdated={(updated) => {
+                    setInspectingSubmission(updated);
+                    if (selectedGroup) {
+                      loadGroupReport(selectedGroup.id);
+                      loadGroupTasks(selectedGroup.id);
+                      loadGroups();
+                    }
+                  }}
+                  onOpenInSubmissionsPage={(s) =>
+                    navigate(`/teacher/submissions?submissionId=${s.id}&fromGroup=${selectedGroup?.id || ''}`)
+                  }
+                />
+              ) : null}
+            </div>
           </div>
         </div>
       )}

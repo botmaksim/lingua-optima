@@ -225,10 +225,15 @@ public final class EducatorModels {
         public String studentId;
         public String studentName;
         public String email;
+        public String submissionId;
         public String status;
         public Double score;
         public Integer totalPoints;
         public Double percentage;
+        public Double overrideScore;
+        @JsonProperty("isLate")
+        @JsonAlias("late")
+        public Boolean isLate;
         public int attemptsUsed;
         public Integer maxAttempts;
         public String submittedAt;

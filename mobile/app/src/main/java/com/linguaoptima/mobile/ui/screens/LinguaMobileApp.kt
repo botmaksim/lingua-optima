@@ -134,7 +134,7 @@ fun LinguaMobileApp(
                     MobileRoute.SPEAKING -> SpeakingPracticeScreen(state, viewModel, onStartMic)
                     MobileRoute.ADAPTIVE_CAT -> AdaptiveCatScreen(state, viewModel)
                     MobileRoute.PROGRESS -> ProgressAndLeaderboardScreen(state, viewModel)
-                    MobileRoute.REVIEW -> ReviewScreen(state)
+                    MobileRoute.REVIEW -> ReviewScreen(state, viewModel)
                     MobileRoute.TEACHER_PORTAL -> TeacherPortalScreen(state, viewModel)
                     MobileRoute.PROFILE_ALERTS -> ProfileAndAlertsScreen(state, viewModel)
                 }

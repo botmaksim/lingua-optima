@@ -155,7 +155,7 @@ class NetworkAndSessionTest {
             return;
         }
         if (path.endsWith("/preview")) {
-            send(ex, 200, "application/json", "{\"groupId\":\"g1\",\"groupName\":\"B2\"}");
+            send(ex, 200, "application/json", "{\"groupId\":\"g1\",\"groupName\":\"B2\",\"homeworkReports\":[{\"taskId\":\"t1\",\"grammarTopic\":\"Modals\",\"totalPoints\":20,\"studentResults\":[{\"studentName\":\"Alex\",\"status\":\"GRADED\",\"score\":18.0,\"totalPoints\":20,\"percentage\":90.0,\"submissionId\":\"sub1\",\"overrideScore\":90.0,\"isLate\":false}]}]}");
             return;
         }
         if ("/api/tasks/topics".equals(path)) {
@@ -294,7 +294,12 @@ class NetworkAndSessionTest {
 
         byte[] csv = client.downloadGroupReport("g1", "CSV", "2026-01-01", "2026-12-01");
         assertTrue(new String(csv, StandardCharsets.UTF_8).contains("Alex,90"));
-        assertEquals("B2", client.getGroupReportPreview("g1", null, null).groupName);
+        var preview = client.getGroupReportPreview("g1", null, null);
+        assertEquals("B2", preview.groupName);
+        var cell = preview.homeworkReports.get(0).studentResults.get(0);
+        assertEquals("sub1", cell.submissionId);
+        assertEquals(90.0, cell.overrideScore);
+        assertFalse(Boolean.TRUE.equals(cell.isLate));
 
         client.sendVerificationCode("a@b.com");
         client.register(new RegisterRequest());
@@ -332,7 +337,10 @@ class NetworkAndSessionTest {
         client.getTeacherSubmissions();
         client.getGroupSubmissions("g1");
         client.getSubmissionById("sub1");
-        client.overrideScore("sub1", new OverridePayload());
+        var overrideReq = new OverridePayload();
+        overrideReq.overrideScore = 92.0;
+        overrideReq.originalText = "Corrected essay text";
+        client.overrideScore("sub1", overrideReq);
         client.getGroups();
         client.createGroup("Cohort");
         client.getGroup("g1");

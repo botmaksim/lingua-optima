@@ -769,6 +769,17 @@ The PostgreSQL relational database is version-controlled using an enterprise bas
 
 ---
 
+## 16. Cohort Gradebook Drill-Down & Persistent Answer/Text Editing
+
+- **1-Click Gradebook Linking (`GroupReportResponse` & `ExportService`)**:
+  - `StudentHomeworkResultDto` includes `submissionId`, `overrideScore`, and `isLate` alongside `score` (`earnedPoints`), `totalPoints`, and `percentage`.
+  - When `groupTaskIds` is non-empty, `ExportService.getGroupReportData` scopes the cohort matrix to active cohort assignments so teachers immediately see exact `score / totalPoints` results and can open any submitted attempt directly.
+- **Persistent Educator Edits (`OverrideRequest` & `SubmissionService`)**:
+  - `OverrideRequest` accepts optional `originalText`, `teacherComment`, `feedback`, `corrections`, and per-question `items` (`studentAnswer`, `isCorrect`, `explanation`).
+  - `SubmissionService.overrideScore` persists updated `originalText` and stamps `"teacherEditedItems": true` inside the stored `aiFeedback` JSON envelope so subsequent `GET /api/submissions/{id}` reloads preserve teacher-edited answers, correctness toggles, and explanations without being overwritten by `enrichFromTaskQuestions`.
+
+---
+
 ## License and Copyright
 
 Copyright (c) 2026 **Maksim Manastyrski**. All rights reserved.  

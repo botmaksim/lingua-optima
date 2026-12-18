@@ -56,6 +56,7 @@ data class LinguaUiState(
     val progress: List<ProgressEntry> = emptyList(),
     val leaderboard: List<LeaderboardEntry> = emptyList(),
     val selectedGroup: GroupSummary? = null,
+    val groupReport: GroupReport? = null,
     val studentSummary: DashboardAnalyticsHelper.StudentSummary? = null,
     val educatorSummary: DashboardAnalyticsHelper.EducatorSummary? = null,
     val topicsCatalog: TopicsCatalog? = null,
@@ -508,8 +509,9 @@ class LinguaMobileViewModel(
             val group = api.getGroup(groupId)
             val board = api.getGroupLeaderboard(groupId)
             val prog = api.getGroupProgress(groupId)
+            val report = api.getGroupReportPreview(groupId, null, null)
             _uiState.update {
-                it.copy(loading = false, selectedGroup = group, leaderboard = board, progress = prog)
+                it.copy(loading = false, selectedGroup = group, groupReport = report, leaderboard = board, progress = prog)
             }
         }
     }
@@ -562,17 +564,34 @@ class LinguaMobileViewModel(
         }
     }
 
-    fun overrideSubmissionScore(submissionId: String, score: Double, comment: String) {
+    fun overrideSubmissionScore(
+        submissionId: String,
+        score: Double,
+        teacherComment: String,
+        aiFeedback: String? = null,
+        editedItems: List<SubmissionItem>? = null
+    ) {
         val payload = OverridePayload().apply {
             overrideScore = score
-            teacherComment = comment.trim()
-            feedback = comment.trim()
+            this.teacherComment = teacherComment.trim()
+            feedback = (aiFeedback ?: teacherComment).trim()
+            if (editedItems != null) {
+                items = editedItems
+            }
         }
         launchTask("Saving grade override...") {
             val updated = sessionController.apiClient.overrideScore(submissionId, payload)
             val subs = sessionController.apiClient.teacherSubmissions
+            val activeGrpId = _uiState.value.selectedGroup?.id
+            val refreshedReport = if (activeGrpId != null) sessionController.apiClient.getGroupReportPreview(activeGrpId, null, null) else _uiState.value.groupReport
             _uiState.update {
-                it.copy(loading = false, teacherSubmissions = subs, activeReview = updated, statusBanner = "Saved override score.")
+                it.copy(
+                    loading = false,
+                    teacherSubmissions = subs,
+                    groupReport = refreshedReport,
+                    activeReview = updated,
+                    statusBanner = "Saved review & grade adjustments."
+                )
             }
         }
     }
@@ -751,6 +770,7 @@ class LinguaMobileViewModel(
         val curriculum = if (sessionController.isEducator) api.getCustomCurriculum(null) else emptyList()
         val selected = groups.firstOrNull()
         val board = if (selected != null) api.getGroupLeaderboard(selected.id) else emptyList()
+        val report = if (sessionController.isEducator && selected != null) api.getGroupReportPreview(selected.id, null, null) else null
 
         _uiState.update {
             it.copy(
@@ -764,6 +784,7 @@ class LinguaMobileViewModel(
                 invitations = invitations,
                 groups = groups,
                 selectedGroup = selected,
+                groupReport = report,
                 progress = progress,
                 leaderboard = board,
                 topicsCatalog = topics,

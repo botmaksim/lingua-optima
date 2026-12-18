@@ -31,6 +31,9 @@ public class OverrideRequest {
     /** @brief Optional revised AI diagnostic feedback / evaluation comment. */
     private String feedback;
 
+    /** @brief Optional teacher-edited raw student submission text or OCR transcript. */
+    private String originalText;
+
     /** @brief Optional teacher-updated sentence corrections and highlighted grammar mistakes. */
     private List<SentenceCorrectionResponse> corrections;
 
