@@ -186,7 +186,7 @@ backend/
 │   │   ├── EncryptionService.java     — encrypt(AES-256-GCM), decrypt(). Key from env variable.
 │   │   ├── LeaderboardService.java    — getGroupLeaderboard(groupId) — queries submissions within group for current week, returns ranked list
 │   │   └── ai/
-│   │       ├── AIBrokerService.java    — generateTaskContent(), scoreEssay(), checkGrammar() via unified executeAiCall(). Platform default OpenRouter (`nvidia/nemotron-3.5-lightning:free`, 25s retry guard) with Groq/Gemini fallback; BYOK exact-provider isolation.
+│   │       ├── AIBrokerService.java    — generateTaskContent(), scoreEssay(), checkGrammar() via unified executeAiCall(). Platform default OpenRouter (`nvidia/nemotron-3.5-lightning:free`, 25s retry guard) with Groq/Gemini fallback; BYOK exact-provider isolation + automatic geo-block US edge proxy retry (`app.ai.proxy-base-url`).
 │   │       ├── AIProvider.java        — Interface: complete(prompt) → String, isConfigured(), getProviderName()
 │   │       ├── AbstractOpenAICompatibleProvider.java — Shared OpenAI-compatible HTTP/JSON/auth/blank-content-guard base for 7 providers
 │   │       ├── OpenRouterProvider.java — Platform default hub with reasoning minimization (`effort: "none"`), `google/gemma-4-26b-a4b-it:free` fallback & per-request model override

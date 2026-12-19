@@ -81,6 +81,10 @@ public class AIBrokerService {
     @Value("${app.ai.openrouter.base-url:https://openrouter.ai/api/v1}")
     private String openrouterBaseUrl = "https://openrouter.ai/api/v1";
 
+    /** @brief Cloudflare US edge proxy base URL used for geo-blocked providers and automatic retry fallback. */
+    @Value("${app.ai.proxy-base-url:https://ai-proxy.mybsu.online}")
+    private String aiProxyBaseUrl = "https://ai-proxy.mybsu.online";
+
     /**
      * @brief Constructs an AIBrokerService with injected AI providers and repositories.
      * @param groqProvider Default fast Groq provider.
@@ -172,9 +176,9 @@ public class AIBrokerService {
     private String executeAiCall(String prompt, User user, String taskType) {
         checkUserRateLimit(user);
 
-        AIProvider customProvider = getUserCustomProvider(user).orElse(null);
-        if (customProvider != null) {
-            return executeWithUserKey(customProvider, prompt);
+        Optional<ApiKey> customKey = resolveActiveUserKey(user);
+        if (customKey.isPresent()) {
+            return executeWithUserKey(customKey.get(), user, prompt);
         }
 
         AIProvider primary = resolvePrimaryProvider();
@@ -214,17 +218,47 @@ public class AIBrokerService {
         return (primary != groqProvider && groqProvider != null) ? groqProvider : geminiProvider;
     }
 
+    private static final java.util.Map<com.linguaoptima.api.domain.enums.AIProvider, String> PROXY_PATH_SUFFIXES =
+        java.util.Map.of(
+            com.linguaoptima.api.domain.enums.AIProvider.GROQ, "/groq/openai/v1",
+            com.linguaoptima.api.domain.enums.AIProvider.GEMINI, "/gemini",
+            com.linguaoptima.api.domain.enums.AIProvider.OPENAI, "/openai/v1",
+            com.linguaoptima.api.domain.enums.AIProvider.ANTHROPIC, "/anthropic/v1",
+            com.linguaoptima.api.domain.enums.AIProvider.DEEPSEEK, "/deepseek",
+            com.linguaoptima.api.domain.enums.AIProvider.QWEN, "/qwen/compatible-mode/v1",
+            com.linguaoptima.api.domain.enums.AIProvider.KIMI, "/kimi/v1",
+            com.linguaoptima.api.domain.enums.AIProvider.ZAI, "/zai/api/paas/v4",
+            com.linguaoptima.api.domain.enums.AIProvider.OPENROUTER, "/openrouter/api/v1"
+        );
+
     /**
-     * @brief Executes inference using a user's decrypted custom BYOK key.
-     * @param provider Configured AI provider instance.
+     * @brief Executes inference using a user's decrypted custom BYOK key, retrying via the Cloudflare US edge proxy if geo-blocked.
+     * @param key User's encrypted BYOK record.
+     * @param user User requesting AI evaluation or generation.
      * @param prompt Prompt string.
      * @return AI response string.
      * @throws PaymentException if user's API key is rejected by the third-party provider.
      */
-    private String executeWithUserKey(AIProvider provider, String prompt) {
+    private String executeWithUserKey(ApiKey key, User user, String prompt) {
+        String decryptedKey = encryptionService.decrypt(key.getEncryptedKey());
+        String modelName = Optional.ofNullable(user.getPreferredModel()).orElse(key.getModelName());
+        com.linguaoptima.api.domain.enums.AIProvider providerType = key.getProvider();
+        String configuredUrl = resolveConfiguredBaseUrl(providerType);
+        AIProvider directProvider = createProviderInstance(providerType, decryptedKey, configuredUrl, modelName);
+
         try {
-            return provider.complete(prompt);
+            return directProvider.complete(prompt);
         } catch (Exception e) {
+            String proxyUrl = resolveProxyBaseUrl(providerType);
+            if (proxyUrl != null && !configuredUrl.equals(proxyUrl) && isGeoBlockedError(e)) {
+                log.warn("Direct AI call blocked by region for {}; retrying via edge proxy", providerType);
+                try {
+                    return createProviderInstance(providerType, decryptedKey, proxyUrl, modelName).complete(prompt);
+                } catch (Exception proxyEx) {
+                    log.error("Failed proxied AI call with user custom key: {}", proxyEx.getMessage());
+                    throw new PaymentException("Custom API key failed: " + proxyEx.getMessage() + ". Please check your key.");
+                }
+            }
             log.error("Failed AI call with user custom key: {}", e.getMessage());
             throw new PaymentException("Custom API key failed: " + e.getMessage() + ". Please check your key.");
         }
@@ -235,7 +269,6 @@ public class AIBrokerService {
      * @param primary Preferred primary provider.
      * @param secondary Fallback secondary provider (nullable).
      * @param prompt Input prompt.
-     * @param preferredPlatformModel Optional OpenRouter model override (nullable).
      * @param user User initiating the request.
      * @param taskType Task category identifier for queue tracking.
      * @return AI response string.
@@ -317,11 +350,11 @@ public class AIBrokerService {
     }
 
     /**
-     * @brief Resolves custom BYOK provider configured for the user if available.
-     * @param user User requesting AI generation.
-     * @return Optional containing AIProvider, or empty if standard system keys are to be used.
+     * @brief Resolves the active user BYOK record matching their preferred provider or default primary custom key.
+     * @param user User requesting AI generation or grading.
+     * @return Optional containing ApiKey entity if BYOK applies, otherwise empty.
      */
-    private Optional<AIProvider> getUserCustomProvider(User user) {
+    private Optional<ApiKey> resolveActiveUserKey(User user) {
         if (user == null || user.getId() == null) {
             return Optional.empty();
         }
@@ -331,31 +364,61 @@ public class AIBrokerService {
         }
 
         com.linguaoptima.api.domain.enums.AIProvider preferred = user.getPreferredProvider();
-        ApiKey key;
         if (preferred != null) {
-            key = keys.stream()
+            return keys.stream()
                 .filter(k -> k.getProvider() == preferred)
-                .findFirst()
-                .orElse(null);
-            if (key == null) {
-                return Optional.empty();
-            }
-        } else {
-            key = keys.get(0);
+                .findFirst();
         }
-        String decryptedKey = encryptionService.decrypt(key.getEncryptedKey());
-        String modelName = Optional.ofNullable(user.getPreferredModel()).orElse(key.getModelName());
+        return Optional.of(keys.get(0));
+    }
 
-        return switch (key.getProvider()) {
-            case GROQ -> Optional.of((AIProvider) new GroqProvider(decryptedKey, groqBaseUrl, modelName, restTemplate, objectMapper));
-            case GEMINI -> Optional.of((AIProvider) new GeminiProvider(decryptedKey, geminiBaseUrl, modelName, restTemplate, objectMapper));
-            case OPENAI -> Optional.of((AIProvider) new OpenAIProvider(decryptedKey, openaiBaseUrl, modelName, restTemplate, objectMapper));
-            case ANTHROPIC -> Optional.of((AIProvider) new AnthropicProvider(decryptedKey, anthropicBaseUrl, modelName, restTemplate, objectMapper));
-            case DEEPSEEK -> Optional.of((AIProvider) new DeepSeekProvider(decryptedKey, deepseekBaseUrl, modelName, restTemplate, objectMapper));
-            case QWEN -> Optional.of((AIProvider) new QwenProvider(decryptedKey, qwenBaseUrl, modelName, restTemplate, objectMapper));
-            case KIMI -> Optional.of((AIProvider) new KimiProvider(decryptedKey, kimiBaseUrl, modelName, restTemplate, objectMapper));
-            case ZAI -> Optional.of((AIProvider) new ZaiProvider(decryptedKey, zaiBaseUrl, modelName, restTemplate, objectMapper));
-            case OPENROUTER -> Optional.of((AIProvider) new OpenRouterProvider(decryptedKey, openrouterBaseUrl, modelName, restTemplate, objectMapper));
+    private String resolveConfiguredBaseUrl(com.linguaoptima.api.domain.enums.AIProvider provider) {
+        return switch (provider) {
+            case GROQ -> groqBaseUrl;
+            case GEMINI -> geminiBaseUrl;
+            case OPENAI -> openaiBaseUrl;
+            case ANTHROPIC -> anthropicBaseUrl;
+            case DEEPSEEK -> deepseekBaseUrl;
+            case QWEN -> qwenBaseUrl;
+            case KIMI -> kimiBaseUrl;
+            case ZAI -> zaiBaseUrl;
+            case OPENROUTER -> openrouterBaseUrl;
+        };
+    }
+
+    private String resolveProxyBaseUrl(com.linguaoptima.api.domain.enums.AIProvider provider) {
+        String root = aiProxyBaseUrl != null ? aiProxyBaseUrl.replaceAll("/+$", "") : "";
+        String suffix = PROXY_PATH_SUFFIXES.get(provider);
+        return (root.isBlank() || suffix == null) ? null : root + suffix;
+    }
+
+    private boolean isGeoBlockedError(Throwable error) {
+        String msg = error.getMessage();
+        if (msg == null) {
+            return false;
+        }
+        String lower = msg.toLowerCase();
+        return lower.contains("unsupported_country_region_territory")
+            || lower.contains("country, region, or territory not supported")
+            || lower.contains("user location is not supported");
+    }
+
+    private AIProvider createProviderInstance(
+        com.linguaoptima.api.domain.enums.AIProvider provider,
+        String apiKey,
+        String baseUrl,
+        String modelName
+    ) {
+        return switch (provider) {
+            case GROQ -> new GroqProvider(apiKey, baseUrl, modelName, restTemplate, objectMapper);
+            case GEMINI -> new GeminiProvider(apiKey, baseUrl, modelName, restTemplate, objectMapper);
+            case OPENAI -> new OpenAIProvider(apiKey, baseUrl, modelName, restTemplate, objectMapper);
+            case ANTHROPIC -> new AnthropicProvider(apiKey, baseUrl, modelName, restTemplate, objectMapper);
+            case DEEPSEEK -> new DeepSeekProvider(apiKey, baseUrl, modelName, restTemplate, objectMapper);
+            case QWEN -> new QwenProvider(apiKey, baseUrl, modelName, restTemplate, objectMapper);
+            case KIMI -> new KimiProvider(apiKey, baseUrl, modelName, restTemplate, objectMapper);
+            case ZAI -> new ZaiProvider(apiKey, baseUrl, modelName, restTemplate, objectMapper);
+            case OPENROUTER -> new OpenRouterProvider(apiKey, baseUrl, modelName, restTemplate, objectMapper);
         };
     }
 

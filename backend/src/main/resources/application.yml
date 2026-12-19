@@ -93,6 +93,7 @@ app:
       api-key: ${OPENROUTER_API_KEY:mock-openrouter-key}
       base-url: ${OPENROUTER_BASE_URL:https://openrouter.ai/api/v1}
       model: ${OPENROUTER_MODEL:nvidia/nemotron-3.5-lightning:free}
+    proxy-base-url: ${AI_PROXY_BASE_URL:https://ai-proxy.mybsu.online}
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:*,https://*}
   pricing:

@@ -553,5 +553,75 @@ class AIBrokerServiceTest {
         when(geminiProvider.complete(anyString())).thenThrow(new RuntimeException("Gemini unavailable"));
         assertThrows(AIServiceException.class, () -> slowBroker.generateTaskContent("slow-prompt", user));
     }
+
+    /**
+     * @brief Verifies BYOK calls blocked by direct geo-restriction transparently retry via Cloudflare US edge proxy.
+     */
+    @Test
+    void testCustomKeyGeoBlockAutomaticallyRetriesViaCloudflareProxy() throws Exception {
+        ApiKey openAiKey = ApiKey.builder()
+            .id(UUID.randomUUID())
+            .user(user)
+            .provider(AIProvider.OPENAI)
+            .modelName("gpt-4o-mini")
+            .encryptedKey("encKey")
+            .build();
+        user.setPreferredProvider(AIProvider.OPENAI);
+        user.setPreferredModel(null);
+
+        when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(apiKeyRepository.findAllByUserId(user.getId())).thenReturn(List.of(openAiKey));
+        when(encryptionService.decrypt("encKey")).thenReturn("sk-live-test");
+
+        when(restTemplate.exchange(
+            eq("https://api.openai.com/v1/chat/completions"),
+            eq(org.springframework.http.HttpMethod.POST),
+            any(org.springframework.http.HttpEntity.class),
+            eq(String.class)
+        )).thenThrow(new RuntimeException("403 Forbidden: {\"error\":{\"code\":\"unsupported_country_region_territory\"}}"));
+
+        org.springframework.http.ResponseEntity<String> proxiedResp =
+            new org.springframework.http.ResponseEntity<>("{\"choices\":[{\"message\":{\"content\":\"Proxied OpenAI ok\"}}]}", org.springframework.http.HttpStatus.OK);
+        when(restTemplate.exchange(
+            eq("https://ai-proxy.mybsu.online/openai/v1/chat/completions"),
+            eq(org.springframework.http.HttpMethod.POST),
+            any(org.springframework.http.HttpEntity.class),
+            eq(String.class)
+        )).thenReturn(proxiedResp);
+
+        assertEquals("Proxied OpenAI ok", aiBrokerService.checkGrammar("prompt", user));
+
+        // Verify secondary geo-block phrases also retry cleanly, and failure through proxy throws PaymentException
+        when(restTemplate.exchange(
+            eq("https://api.openai.com/v1/chat/completions"),
+            eq(org.springframework.http.HttpMethod.POST),
+            any(org.springframework.http.HttpEntity.class),
+            eq(String.class)
+        )).thenThrow(new RuntimeException("User location is not supported for the API use."))
+          .thenThrow(new RuntimeException("Country, region, or territory not supported"))
+          .thenThrow(new RuntimeException((String) null));
+
+        when(restTemplate.exchange(
+            eq("https://ai-proxy.mybsu.online/openai/v1/chat/completions"),
+            eq(org.springframework.http.HttpMethod.POST),
+            any(org.springframework.http.HttpEntity.class),
+            eq(String.class)
+        )).thenReturn(proxiedResp)
+          .thenThrow(new RuntimeException("401 Invalid API Key via Proxy"));
+
+        assertEquals("Proxied OpenAI ok", aiBrokerService.checkGrammar("prompt", user));
+        assertThrows(PaymentException.class, () -> aiBrokerService.checkGrammar("prompt", user));
+        assertThrows(PaymentException.class, () -> aiBrokerService.checkGrammar("prompt", user));
+
+        // Verify proxy disabled / same-URL fallback branches skip duplicate retry cleanly
+        org.springframework.test.util.ReflectionTestUtils.setField(aiBrokerService, "openaiBaseUrl", "https://ai-proxy.mybsu.online/openai/v1");
+        assertThrows(PaymentException.class, () -> aiBrokerService.checkGrammar("prompt", user));
+
+        org.springframework.test.util.ReflectionTestUtils.setField(aiBrokerService, "aiProxyBaseUrl", "   ");
+        assertThrows(PaymentException.class, () -> aiBrokerService.checkGrammar("prompt", user));
+
+        org.springframework.test.util.ReflectionTestUtils.setField(aiBrokerService, "aiProxyBaseUrl", null);
+        assertThrows(PaymentException.class, () -> aiBrokerService.checkGrammar("prompt", user));
+    }
 }
 

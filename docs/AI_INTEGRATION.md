@@ -46,10 +46,11 @@ To guarantee high availability, bypass regional geo-blocking (e.g. Cloudflare Ge
 
 ### Proxy Topology & Security Mechanics
 
-1. **Origin IP Sanitization:** The Cloudflare Worker explicitly strips origin client headers (`cf-connecting-ip`, `x-real-ip`, `x-forwarded-for`).
-2. **Egress IP Geolocation:** Outbound requests originate from Cloudflare's US/EU data center edge IPs.
-3. **Live Vendor Docs Scraping (`/models/:provider`):** Fetches official model documentation pages with Cloudflare Edge caching (`cacheTtl: 3600`) and merges newly released model IDs into the catalog.
-4. **Zero Retention:** The proxy does not log request payloads or API keys; transactions stream ephemerally through RAM.
+1. **Origin IP & Country Header Sanitization:** The Cloudflare Worker explicitly strips all `cf-*` (including `cf-ipcountry`, `cf-connecting-ip`, `cf-ray`), `x-forwarded-*`, `x-real-ip`, `true-client-ip`, `x-client-ip`, `forwarded`, `via`, `cookie`, and `host` headers before forwarding upstream.
+2. **Targeted US Placement (`aws:us-east-1`):** `lingua-optima-ai-proxy` runs with Cloudflare Workers Targeted Placement pinned to `aws:us-east-1` (`cf-placement: remote-IAD`) so outbound upstream inference calls originate from a supported US region even when the backend host sits in geo-restricted regions regardless of user client VPN state.
+3. **Automatic Geo-Block Retry in `AIBrokerService`:** If a direct custom BYOK call returns a `403 unsupported_country_region_territory` or region-restriction error (for example when `.env` overrides omit the proxy URL), `AIBrokerService` automatically retries that exact call through `app.ai.proxy-base-url` (`https://ai-proxy.mybsu.online`).
+4. **Live Vendor Docs Scraping (`/models/:provider`):** Fetches official model documentation pages with Cloudflare Edge caching (`cacheTtl: 3600`) and merges newly released model IDs into the catalog.
+5. **Zero Retention:** The proxy does not log request payloads or API keys; transactions stream ephemerally through RAM.
 
 ```mermaid
 flowchart LR

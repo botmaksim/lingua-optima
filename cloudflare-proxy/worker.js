@@ -343,11 +343,30 @@ export default {
 
     const targetUrl = `https://${targetHost}${targetPath}${url.search}`;
 
-    const headers = new Headers(request.headers);
+    // Strip all Cloudflare geo/edge, proxy, IP, and client cookie headers so upstream
+    // vendors (OpenAI, Anthropic, Gemini, Groq) see a clean US edge proxy origin.
+    const headers = new Headers();
+    for (const [key, value] of request.headers.entries()) {
+      const lower = key.toLowerCase();
+      if (
+        lower.startsWith("cf-") ||
+        lower.startsWith("x-forwarded-") ||
+        lower === "x-real-ip" ||
+        lower === "true-client-ip" ||
+        lower === "x-client-ip" ||
+        lower === "forwarded" ||
+        lower === "via" ||
+        lower === "cookie" ||
+        lower === "host"
+      ) {
+        continue;
+      }
+      headers.set(key, value);
+    }
     headers.set("Host", targetHost);
-    headers.delete("cf-connecting-ip");
-    headers.delete("x-real-ip");
-    headers.delete("x-forwarded-for");
+    if (!headers.has("User-Agent")) {
+      headers.set("User-Agent", "LinguaOptima-EdgeProxy/1.0");
+    }
 
     const hasBody = request.method !== "GET" && request.method !== "HEAD";
     const modifiedRequest = new Request(targetUrl, {

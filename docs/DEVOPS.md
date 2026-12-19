@@ -101,6 +101,7 @@ services:
       - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash}
       - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://ai-proxy.mybsu.online/openai/v1}
       - ANTHROPIC_BASE_URL=${ANTHROPIC_BASE_URL:-https://ai-proxy.mybsu.online/anthropic/v1}
+      - AI_PROXY_BASE_URL=${AI_PROXY_BASE_URL:-https://ai-proxy.mybsu.online}
       - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
       - DEEPSEEK_BASE_URL=${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
       - QWEN_API_KEY=${QWEN_API_KEY:-}
