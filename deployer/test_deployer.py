@@ -16,6 +16,7 @@ import unittest
 PORT = 17777
 BASE_URL = f"http://127.0.0.1:{PORT}"
 SECRET = "testsecret123"
+DIRECT_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 class TestDeployerServer(unittest.TestCase):
     @classmethod
@@ -46,7 +47,7 @@ class TestDeployerServer(unittest.TestCase):
 
     def test_01_unauthenticated_login_page(self):
         req = urllib.request.Request(f"{BASE_URL}/")
-        with urllib.request.urlopen(req) as resp:
+        with DIRECT_OPENER.open(req) as resp:
             self.assertEqual(resp.status, 200)
             content = resp.read().decode("utf-8")
             self.assertIn("Lingua Optima | Deploy Access", content)
@@ -56,14 +57,14 @@ class TestDeployerServer(unittest.TestCase):
         data = urllib.parse.urlencode({"secret": "wrongpass"}).encode("utf-8")
         req = urllib.request.Request(f"{BASE_URL}/api/login", data=data, method="POST")
         try:
-            with urllib.request.urlopen(req) as resp:
+            with DIRECT_OPENER.open(req) as resp:
                 self.assertIn("error=invalid_key", resp.geturl())
         except urllib.error.HTTPError as e:
             self.assertEqual(e.code, 303)
 
     def test_03_valid_login_and_cookie(self):
         cj = http.cookiejar.CookieJar()
-        opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(cj))
 
         data = urllib.parse.urlencode({"secret": SECRET}).encode("utf-8")
         resp = opener.open(f"{BASE_URL}/api/login", data=data)
@@ -81,7 +82,7 @@ class TestDeployerServer(unittest.TestCase):
         # Using Bearer token
         headers = {"Authorization": f"Bearer {SECRET}"}
         req = urllib.request.Request(f"{BASE_URL}/api/status", headers=headers)
-        with urllib.request.urlopen(req) as resp:
+        with DIRECT_OPENER.open(req) as resp:
             self.assertEqual(resp.status, 200)
             data = json.loads(resp.read().decode("utf-8"))
             self.assertIn("git", data)
@@ -94,7 +95,7 @@ class TestDeployerServer(unittest.TestCase):
     def test_05_token_query_param(self):
         # Using ?token= query parameter
         req = urllib.request.Request(f"{BASE_URL}/api/status?token={SECRET}")
-        with urllib.request.urlopen(req) as resp:
+        with DIRECT_OPENER.open(req) as resp:
             self.assertEqual(resp.status, 200)
             data = json.loads(resp.read().decode("utf-8"))
             self.assertIn("git", data)
@@ -102,7 +103,7 @@ class TestDeployerServer(unittest.TestCase):
     def test_06_unauthenticated_api_rejection(self):
         req = urllib.request.Request(f"{BASE_URL}/api/deploy", data=b"{}", headers={"Content-Type": "application/json"})
         try:
-            urllib.request.urlopen(req)
+            DIRECT_OPENER.open(req)
             self.fail("Expected HTTP 401")
         except urllib.error.HTTPError as e:
             self.assertEqual(e.code, 401)
@@ -110,7 +111,7 @@ class TestDeployerServer(unittest.TestCase):
     def test_07_deploy_stream_sse_handshake(self):
         headers = {"Authorization": f"Bearer {SECRET}"}
         req = urllib.request.Request(f"{BASE_URL}/api/deploy/stream", headers=headers)
-        with urllib.request.urlopen(req) as resp:
+        with DIRECT_OPENER.open(req) as resp:
             self.assertEqual(resp.status, 200)
             self.assertEqual(resp.headers.get("Content-Type"), "text/event-stream")
 
@@ -120,7 +121,7 @@ class TestDeployerServer(unittest.TestCase):
         payload = json.dumps({"service": "nonexistent_service_xyz"}).encode("utf-8")
         req = urllib.request.Request(f"{BASE_URL}/api/restart", data=payload, headers=headers)
         try:
-            with urllib.request.urlopen(req) as resp:
+            with DIRECT_OPENER.open(req) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 self.assertIn("success", data)
         except urllib.error.HTTPError as e:
