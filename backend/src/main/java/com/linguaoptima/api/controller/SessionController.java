@@ -112,4 +112,19 @@ public class SessionController {
     ) {
         return ResponseEntity.ok(sessionService.completeSession(sessionId, student));
     }
+
+    /**
+     * @brief Abandons an active adaptive session so a student can start a fresh session cleanly.
+     *
+     * @param sessionId Identifier of active session to abandon.
+     * @param student Authenticated student principal.
+     * @return HTTP 200 with updated SessionState marked ABANDONED.
+     */
+    @PostMapping("/{id}/abandon")
+    public ResponseEntity<SessionState> abandonSession(
+        @PathVariable("id") UUID sessionId,
+        @AuthenticationPrincipal User student
+    ) {
+        return ResponseEntity.ok(sessionService.abandonSession(sessionId, student));
+    }
 }

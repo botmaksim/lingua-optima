@@ -455,11 +455,12 @@ class LinguaMobileViewModel(
             if (session == null) {
                 val assignmentId = _uiState.value.tasks.firstOrNull {
                     it.assignmentId != null && !"GRADED".equals(it.assignmentStatus, ignoreCase = true)
+                        && it.type?.isQuestionDriven == true
                 }?.assignmentId ?: api.generateTask(TaskGenerateParams().apply {
                     cefrLevel = _uiState.value.user?.cefrLevel ?: CefrLevel.B1
                     taskType = TaskType.MCQ
                     grammarTopic = "Adaptive Placement"
-                    numberOfQuestions = 5
+                    numberOfQuestions = 10
                 }).let { it.assignmentId ?: it.id }
                 session = api.startAdaptiveSession(assignmentId)
             }

@@ -663,6 +663,17 @@ export const TaskView: React.FC = () => {
               <Layers className="w-3.5 h-3.5" />
               <span>Cards</span>
             </button>
+            {!isTeacherTask && task?.type !== 'ESSAY' && task?.canSubmit !== false && (
+              <button
+                type="button"
+                onClick={() => navigate(`/student/session/${task?.assignmentId || task?.id}`)}
+                className="flex items-center space-x-1 px-3 py-1.5 rounded-xl font-bold text-amber-700 hover:bg-amber-50 transition"
+                title="Switch to sequential Adaptive CAT difficulty calibration"
+              >
+                <Zap className="w-3.5 h-3.5 text-amber-500" />
+                <span className="hidden sm:inline">Adaptive CAT</span>
+              </button>
+            )}
           </div>
         )}
 

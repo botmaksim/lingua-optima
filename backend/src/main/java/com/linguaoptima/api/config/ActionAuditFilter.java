@@ -194,6 +194,7 @@ public class ActionAuditFilter extends OncePerRequestFilter {
         if (normalized.equals("/api/sessions/start")) return "CAT_SESSION_START";
         if (normalized.equals("/api/sessions/{id}/answer")) return "CAT_SESSION_ANSWER";
         if (normalized.equals("/api/sessions/{id}/complete")) return "CAT_SESSION_COMPLETE";
+        if (normalized.equals("/api/sessions/{id}/abandon")) return "CAT_SESSION_ABANDON";
 
         if (normalized.equals("/api/users/me") && "PUT".equalsIgnoreCase(method)) return "USER_PROFILE_UPDATE";
         if (normalized.equals("/api/users/me") && "DELETE".equalsIgnoreCase(method)) return "USER_GDPR_ERASURE";

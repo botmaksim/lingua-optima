@@ -167,7 +167,7 @@ backend/
 │   │   ├── JwtService.java            — generateToken(15min), generateRefreshToken(30d), extractEmail(), isTokenValid()
 │   │   ├── UserService.java           — getCurrentUser(), updateUser(), changePassword(), deleteAccount() (GDPR cascade)
 │   │   ├── TaskService.java           — generateTask() (calls AIBroker), previewTask() (no save), assignTask() (creates TaskAssignments + notifications), saveAsTemplate(), getTasksForUser()
-│   │   ├── SessionService.java        — startSession() (creates SessionState, supports assignmentId or taskId), getNextQuestion() (CAT algorithm: adjusts difficulty), submitAnswer(), completeSession() (idempotent, creates Submission), getActiveSession()
+│   │   ├── SessionService.java        — startSession() (abandons stale IN_PROGRESS sessions, blocks ESSAY/SPEAKING, resolves totalQuestions), getNextQuestion() (closest-difficulty non-repeating IRT selection across tiers 1–4), submitAnswer() (bounded by pool size up to 10), completeSession() (idempotent, creates Submission), abandonSession(), getActiveSession()
 │   │   ├── SubmissionService.java     — submitText() (supports taskId), submitImage() (calls OCR then Scoring), overrideScore()
 │   │   ├── ScoringService.java        — scoreGrammarTask() (compares with answerKey via AI), scoreEssay() (rubric: TA, Coherence, LR, GR)
 │   │   ├── OCRService.java            — extractText(byte[]) via Tesseract (tess4j), zero-retention RAM wipe. Throws OcrException on failure.
@@ -305,6 +305,7 @@ Reference table of all backend endpoints, required roles, request payloads, and 
 | **Session** | GET | `/api/sessions/{id}/next-question` | Yes | STUDENT, TEACHER | — | `QuestionResponse` | Fetch the next question via the CAT algorithm |
 | **Session** | POST | `/api/sessions/{id}/answer` | Yes | STUDENT, TEACHER | `AnswerRequest` | `AnswerFeedbackResponse` | Submit an answer to the current question |
 | **Session** | POST | `/api/sessions/{id}/complete` | Yes | STUDENT, TEACHER | — | `SubmissionResultResponse` | Complete the adaptive session (idempotent, streak +1) |
+| **Session** | POST | `/api/sessions/{id}/abandon` | Yes | STUDENT, TEACHER | — | `SessionStateResponse` | Mark an active CAT session `ABANDONED` so a student can exit or restart cleanly |
 | **Submissions** | POST | `/api/submissions/text` | Yes | STUDENT, TEACHER | `TextSubmissionRequest` (`text`, `taskId`?) | `SubmissionResultResponse` | Submit text, reading open-ended answers, or essay for AI grading (links or creates assignment) |
 | **Submissions** | POST | `/api/submissions/image` | Yes | STUDENT, TEACHER | `MultipartFile` | `SubmissionResultResponse` | Upload a handwritten response image (Zero-Retention OCR) |
 | **Submissions** | GET | `/api/submissions/{id}` | Yes | ALL | — | `SubmissionResultResponse` | Retrieve submission evaluation details |

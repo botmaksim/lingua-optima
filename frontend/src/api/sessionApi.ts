@@ -64,4 +64,14 @@ export const sessionApi = {
     const res = await axiosInstance.post<SubmissionResult>(`/sessions/${sessionId}/complete`);
     return res.data;
   },
+
+  /**
+   * @brief Abandons an active adaptive session cleanly so the user can start a fresh session.
+   * @param sessionId Active session identifier.
+   * @return Promise resolving to updated SessionState marked ABANDONED.
+   */
+  abandonSession: async (sessionId: string): Promise<SessionState> => {
+    const res = await axiosInstance.post<SessionState>(`/sessions/${sessionId}/abandon`);
+    return res.data;
+  },
 };

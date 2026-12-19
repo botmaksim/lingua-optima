@@ -80,6 +80,7 @@ class ActionAuditFilterTest {
         assertThat(filter.resolveActionName("POST", "/api/sessions/start")).isEqualTo("CAT_SESSION_START");
         assertThat(filter.resolveActionName("POST", "/api/sessions/550e8400-e29b-41d4-a716-446655440000/answer")).isEqualTo("CAT_SESSION_ANSWER");
         assertThat(filter.resolveActionName("POST", "/api/sessions/550e8400-e29b-41d4-a716-446655440000/complete")).isEqualTo("CAT_SESSION_COMPLETE");
+        assertThat(filter.resolveActionName("POST", "/api/sessions/550e8400-e29b-41d4-a716-446655440000/abandon")).isEqualTo("CAT_SESSION_ABANDON");
         assertThat(filter.resolveActionName("PUT", "/api/users/me")).isEqualTo("USER_PROFILE_UPDATE");
         assertThat(filter.resolveActionName("DELETE", "/api/users/me")).isEqualTo("USER_GDPR_ERASURE");
         assertThat(filter.resolveActionName("PUT", "/api/users/550e8400-e29b-41d4-a716-446655440000/name")).isEqualTo("STUDENT_ALIAS_RENAME");

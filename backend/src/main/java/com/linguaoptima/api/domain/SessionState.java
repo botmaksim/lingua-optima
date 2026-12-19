@@ -92,6 +92,12 @@ public class SessionState {
     private LocalDateTime lastActiveAt = LocalDateTime.now();
 
     /**
+     * @brief Non-persisted target question count resolved for the active session pool (up to 10).
+     */
+    @Transient
+    private Integer totalQuestions;
+
+    /**
      * @brief Exposes the associated task assignment UUID for JSON serialization.
      * @return UUID of the task assignment or null.
      */

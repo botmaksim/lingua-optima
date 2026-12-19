@@ -2784,7 +2784,131 @@ describe('Cohort Gradebook, Submission Inspector & Deep-Link Review', () => {
     expect(backLink).toHaveAttribute('href', '/teacher/groups?groupId=grp-gb-1&tab=gradebook');
     expect(await screen.findByText(/Question one prompt/i)).toBeInTheDocument();
   });
+
+  it('AdaptiveSession generates 10-question CAT bank, filters essays, adapts difficulty, and supports abandon', async () => {
+    vi.restoreAllMocks();
+    const { AdaptiveSession } = await import('../components/student/AdaptiveSession');
+    const { sessionApi } = await import('../api/sessionApi');
+
+    useAuthStore.setState({
+      user: { id: 'stu-cat', email: 'cat@lingua.com', fullName: 'Cat Student', role: 'STUDENT', cefrLevel: 'B2', subscriptionTier: 'FREE' } as any,
+      isAuthenticated: true,
+    });
+
+    vi.spyOn(sessionApi, 'getActiveSession').mockResolvedValue(null);
+    vi.spyOn(taskApi, 'getTasks').mockResolvedValue([
+      { id: 't-essay', type: 'ESSAY', cefrLevel: 'B2', grammarTopic: 'Essay Only Topic', canSubmit: true } as any,
+      { id: 't-mcq', assignmentId: 'a-mcq', type: 'MCQ', cefrLevel: 'B1', grammarTopic: 'Mixed Modals', canSubmit: true } as any,
+    ]);
+
+    const genSpy = vi.spyOn(taskApi, 'generateTask').mockResolvedValue({
+      id: 't-cat-gen',
+      assignmentId: 'a-cat-gen',
+      type: 'MCQ',
+      cefrLevel: 'B2',
+      grammarTopic: 'Adaptive Grammar Placement',
+    } as any);
+    const startSpy = vi.spyOn(sessionApi, 'startSession').mockResolvedValue({
+      id: 'ses-cat-1',
+      assignmentId: 'a-cat-gen',
+      currentDifficulty: 2,
+      currentQuestionIndex: 0,
+      totalQuestions: 10,
+      status: 'IN_PROGRESS',
+      startedAt: '2026-10-09T12:00:00Z',
+      lastActiveAt: '2026-10-09T12:00:00Z',
+    });
+    vi.spyOn(sessionApi, 'getNextQuestion').mockResolvedValue({
+      id: 'q-cat-1',
+      questionOrder: 1,
+      questionText: 'Select the conditional verb form:',
+      options: ['had known', 'knows'],
+      difficulty: 2,
+      grammarRule: 'Third Conditional',
+    });
+    const ansSpy = vi.spyOn(sessionApi, 'submitAnswer').mockResolvedValue({
+      correct: true,
+      correctAnswer: 'had known',
+      explanation: 'Correct!',
+      newDifficulty: 3,
+      currentQuestionIndex: 1,
+      totalQuestions: 10,
+      completed: false,
+    });
+    const abandonSpy = vi.spyOn(sessionApi, 'abandonSession').mockResolvedValue({
+      id: 'ses-cat-1',
+      assignmentId: 'a-cat-gen',
+      currentDifficulty: 3,
+      currentQuestionIndex: 1,
+      status: 'ABANDONED',
+      startedAt: '2026-10-09T12:00:00Z',
+      lastActiveAt: '2026-10-09T12:01:00Z',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/student/session']}>
+        <Routes>
+          <Route path="/student/session/:assignmentId?" element={<AdaptiveSession />} />
+          <Route path="/student/review/:submissionId" element={<div>Review Screen</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Mixed Modals')).toBeInTheDocument();
+    expect(screen.queryByText('Essay Only Topic')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Generate & Start Adaptive CAT/i }));
+    await waitFor(() => expect(genSpy).toHaveBeenCalledWith(expect.objectContaining({ numberOfQuestions: 10, taskType: 'MCQ' })));
+    await waitFor(() => expect(startSpy).toHaveBeenCalledWith('a-cat-gen'));
+
+    expect(await screen.findByText('Select the conditional verb form:')).toBeInTheDocument();
+    expect(screen.getByText('Question 1 of 10')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'had known' }));
+    fireEvent.click(screen.getByRole('button', { name: /Submit Answer/i }));
+    await waitFor(() => expect(ansSpy).toHaveBeenCalledWith('ses-cat-1', { questionId: 'q-cat-1', answer: 'had known' }));
+    expect(await screen.findByText(/Calibrating next item to Tier 3\/4/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Exit/i }));
+    await waitFor(() => expect(abandonSpy).toHaveBeenCalledWith('ses-cat-1'));
+    expect(await screen.findByText(/Start Calibrated Adaptive CAT Diagnostic/i)).toBeInTheDocument();
+  });
+
+  it('TaskView renders Adaptive CAT switch button for self-practice objective tasks', async () => {
+    vi.restoreAllMocks();
+    useAuthStore.setState({
+      user: { id: 'stu-tv', email: 'tv@lingua.com', fullName: 'Student TV', role: 'STUDENT', cefrLevel: 'B1', subscriptionTier: 'FREE' } as any,
+      isAuthenticated: true,
+    });
+    vi.spyOn(taskApi, 'getTaskById').mockResolvedValue({
+      id: 'task-obj-1',
+      assignmentId: 'assign-obj-1',
+      type: 'MCQ',
+      cefrLevel: 'B1',
+      grammarTopic: 'Conditionals Practice',
+      domain: 'General',
+      isTeacherTask: false,
+      canSubmit: true,
+      questions: [
+        { id: 'q1', questionOrder: 1, questionText: 'If I ___ time...', options: ['have', 'had'], difficulty: 2, grammarRule: 'First Conditional' },
+      ],
+    } as any);
+
+    render(
+      <MemoryRouter initialEntries={['/student/task/task-obj-1']}>
+        <Routes>
+          <Route path="/student/task/:taskId" element={<TaskView />} />
+          <Route path="/student/session/:assignmentId" element={<div>Adaptive CAT Launched</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const catSwitch = await screen.findByRole('button', { name: /Adaptive CAT/i });
+    fireEvent.click(catSwitch);
+    expect(await screen.findByText('Adaptive CAT Launched')).toBeInTheDocument();
+  });
 });
+
 
 
 

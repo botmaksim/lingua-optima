@@ -312,7 +312,8 @@ Computerized Adaptive Testing (CAT) dynamically adjusts question difficulty in r
 - **Initial difficulty:** MEDIUM (2)
 - **Correct answer:** `difficulty += 1` (capped at maximum 4 = EXPERT)
 - **Wrong answer:** `difficulty -= 1` (floored at minimum 1 = EASY), and an error is recorded for the corresponding grammar topic.
-- **Session completion:** After 10 questions, the session concludes and a difficulty-weighted mastery score is calculated.
+- **Non-repeating closest-tier selection:** If all items at exact target difficulty are already answered, the next unanswered item minimizing `|question.difficulty - targetDifficulty|` is chosen; objective tasks (`>= 4` questions) calibrate across tiers `1–4` automatically during generation.
+- **Session completion:** Concludes after `min(10, poolSize)` questions (`10` for dedicated CAT diagnostic banks) or upon early manual completion/abandonment (`POST /api/sessions/{id}/abandon`).
 - **Mastery score formula:** `(sum of correctly_answered_difficulty_levels) / (sum of all_difficulty_levels)`
 
 ```mermaid

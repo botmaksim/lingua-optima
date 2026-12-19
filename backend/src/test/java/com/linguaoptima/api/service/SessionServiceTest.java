@@ -471,5 +471,83 @@ class SessionServiceTest {
         assertNotNull(enriched);
         verify(submissionService, atLeastOnce()).enrichSubmissionResult(any(), any(), isNull());
     }
+
+    /**
+     * @brief Verifies non-question tasks are rejected for CAT, stale sessions are abandoned on start,
+     * and abandonSession / closest-difficulty fallback / pool-bounded completion work cleanly.
+     */
+    @Test
+    void testAdaptiveCatMultiTierSelectionPoolLimitAndAbandon() {
+        Task essayTask = Task.builder().id(UUID.randomUUID()).type(TaskType.ESSAY).build();
+        Task speakingTask = Task.builder().id(UUID.randomUUID()).type(TaskType.SPEAKING).build();
+        when(taskAssignmentRepository.findById(essayTask.getId())).thenReturn(Optional.empty());
+        when(taskRepository.findById(essayTask.getId())).thenReturn(Optional.of(essayTask));
+        when(taskAssignmentRepository.findByStudentIdAndTaskId(student.getId(), essayTask.getId())).thenReturn(Optional.empty());
+        when(taskAssignmentRepository.save(any(TaskAssignment.class))).thenAnswer(inv -> inv.getArgument(0));
+        assertThrows(IllegalArgumentException.class, () -> sessionService.startSession(essayTask.getId(), student));
+
+        when(taskAssignmentRepository.findById(speakingTask.getId())).thenReturn(Optional.empty());
+        when(taskRepository.findById(speakingTask.getId())).thenReturn(Optional.of(speakingTask));
+        when(taskAssignmentRepository.findByStudentIdAndTaskId(student.getId(), speakingTask.getId())).thenReturn(Optional.empty());
+        assertThrows(IllegalArgumentException.class, () -> sessionService.startSession(speakingTask.getId(), student));
+
+        SessionState stale = SessionState.builder().id(UUID.randomUUID()).status(SessionStatus.IN_PROGRESS).student(student).build();
+        when(taskAssignmentRepository.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+        when(sessionStateRepository.findAllByStudentIdAndStatus(student.getId(), SessionStatus.IN_PROGRESS))
+            .thenReturn(List.of(stale));
+        when(sessionStateRepository.save(any(SessionState.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TaskQuestion q1 = TaskQuestion.builder().id(UUID.randomUUID()).task(task).questionOrder(1).difficulty(1).correctAnswer("A").build();
+        TaskQuestion q2 = TaskQuestion.builder().id(UUID.randomUUID()).task(task).questionOrder(2).difficulty(2).correctAnswer("B").build();
+        TaskQuestion q3 = TaskQuestion.builder().id(UUID.randomUUID()).task(task).questionOrder(3).difficulty(3).correctAnswer("C").build();
+        TaskQuestion q4 = TaskQuestion.builder().id(UUID.randomUUID()).task(task).questionOrder(4).difficulty(4).correctAnswer("D").build();
+        when(taskQuestionRepository.findByTaskIdOrderByQuestionOrder(task.getId())).thenReturn(List.of(q1, q2, q3, q4));
+
+        SessionState started = sessionService.startSession(assignment.getId(), student);
+        assertEquals(SessionStatus.ABANDONED, stale.getStatus());
+        assertEquals(4, started.getTotalQuestions());
+
+        // When difficulty=4 exact list is already answered, pick closest unanswered tier (3 before 1)
+        sessionState.setCurrentDifficulty(4);
+        sessionState.setAnswersJson("[{\"questionId\":\"" + q4.getId() + "\"}]");
+        when(sessionStateRepository.findById(sessionState.getId())).thenReturn(Optional.of(sessionState));
+        when(taskQuestionRepository.findByTaskIdAndDifficulty(task.getId(), 4)).thenReturn(List.of(q4));
+        QuestionResponse nextClosest = sessionService.getNextQuestion(sessionState.getId(), student);
+        assertEquals(q3.getId(), nextClosest.getId());
+
+        // When all questions are already answered, fall back cleanly to first question
+        sessionState.setAnswersJson(
+            "[{\"questionId\":\"" + q1.getId() + "\"},{\"questionId\":\"" + q2.getId() + "\"},"
+                + "{\"questionId\":\"" + q3.getId() + "\"},{\"questionId\":\"" + q4.getId() + "\"}]"
+        );
+        QuestionResponse exhausted = sessionService.getNextQuestion(sessionState.getId(), student);
+        assertEquals(q1.getId(), exhausted.getId());
+
+        // Smaller pool (4 questions) completes cleanly on 4th answer instead of repeating to 10
+        sessionState.setCurrentQuestionIndex(3);
+        sessionState.setAnswersJson("[]");
+        when(taskQuestionRepository.findById(q3.getId())).thenReturn(Optional.of(q3));
+        AnswerFeedbackResponse poolComplete = sessionService.submitAnswer(
+            sessionState.getId(),
+            AnswerRequest.builder().questionId(q3.getId()).answer("C").build(),
+            student
+        );
+        assertTrue(poolComplete.isCompleted());
+        assertEquals(4, poolComplete.getTotalQuestions());
+
+        // abandonSession transitions IN_PROGRESS -> ABANDONED and leaves COMPLETED intact
+        SessionState inProg = SessionState.builder()
+            .id(UUID.randomUUID())
+            .assignment(assignment)
+            .student(student)
+            .status(SessionStatus.IN_PROGRESS)
+            .build();
+        when(sessionStateRepository.findById(inProg.getId())).thenReturn(Optional.of(inProg));
+        SessionState abandoned = sessionService.abandonSession(inProg.getId(), student);
+        assertEquals(SessionStatus.ABANDONED, abandoned.getStatus());
+        assertEquals(4, abandoned.getTotalQuestions());
+        SessionState alreadyDone = sessionService.abandonSession(sessionState.getId(), student);
+        assertEquals(SessionStatus.COMPLETED, alreadyDone.getStatus());
+    }
 }
 

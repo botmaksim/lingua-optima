@@ -1110,18 +1110,20 @@ public class TaskService {
                     int parsedPoints = qNode.path("points").asInt(0);
                     int qPoints = parsedPoints > 0 ? parsedPoints : (basePoints + (currentOrder == 1 ? remainder : 0));
 
+                    int parsedDiff = Math.max(1, Math.min(4, qNode.path("difficulty").asInt(2)));
                     TaskQuestion tq = TaskQuestion.builder()
                         .task(task)
                         .questionOrder(currentOrder)
                         .questionText(qNode.path("text").asText("Question text"))
                         .correctAnswer(resolvedAnswer)
                         .optionsJson(optionsJson)
-                        .difficulty(qNode.path("difficulty").asInt(2))
+                        .difficulty(parsedDiff)
                         .points(qPoints > 0 ? qPoints : 10)
                         .grammarRule(qNode.path("grammarRule").asText(params.getGrammarTopic()))
                         .build();
                     questions.add(tq);
                 }
+                calibrateUniformQuestionDifficulties(questions, params.getTaskType());
             }
             if (params.getTaskType() == TaskType.SPEAKING && questions.isEmpty()) {
                 boolean isSituation = "SITUATION".equalsIgnoreCase(params.getSpeakingMode()) ||
@@ -1206,6 +1208,26 @@ public class TaskService {
         "multiple choice",
         "select the correct"
     );
+
+    /**
+     * @brief Ensures objective multi-question tasks (>=4 items) span IRT difficulty tiers 1..4 when LLM outputs uniform values.
+     * @param questions Mutable list of parsed TaskQuestion entities.
+     * @param taskType Task format discriminator.
+     */
+    private void calibrateUniformQuestionDifficulties(List<TaskQuestion> questions, TaskType taskType) {
+        if (questions == null || questions.size() < 4 || taskType == TaskType.ESSAY || taskType == TaskType.SPEAKING) {
+            return;
+        }
+        int firstDiff = questions.get(0).getDifficulty();
+        boolean allUniform = questions.stream().allMatch(q -> q.getDifficulty() == firstDiff);
+        if (!allUniform) {
+            return;
+        }
+        int[] balancedTiers = {2, 1, 3, 4};
+        for (int i = 0; i < questions.size(); i++) {
+            questions.get(i).setDifficulty(balancedTiers[i % balancedTiers.length]);
+        }
+    }
 
     /**
      * @brief Strips markdown code fence blocks from AI response strings.

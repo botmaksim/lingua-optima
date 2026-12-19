@@ -23,6 +23,9 @@ public class AnswerFeedbackResponse {
     private String explanation;
     private int newDifficulty;
     private int currentQuestionIndex;
+    /** @brief Total question count targeted for this CAT session (up to 10). */
+    @Builder.Default
+    private int totalQuestions = 10;
     private boolean completed;
     private Double masteryScore;
 }

@@ -2476,5 +2476,56 @@ class TaskServiceTest {
         when(taskRepository.findById(ownedTask.getId())).thenReturn(Optional.of(ownedTask));
         assertThrows(ForbiddenException.class, () -> taskService.updateTask(ownedTask.getId(), req, otherTeacher));
     }
+
+    @Test
+    void testGenerateTaskCalibratesUniformMultiQuestionDifficultyTiers() {
+        TaskParamsRequest req = TaskParamsRequest.builder()
+            .taskType(TaskType.MCQ)
+            .cefrLevel(CefrLevel.B2)
+            .grammarTopic("Adaptive Placement")
+            .difficulty(DifficultyLevel.MEDIUM)
+            .numberOfQuestions(4)
+            .build();
+
+        String uniformJson = """
+            {
+              "content": "Choose the best answer.",
+              "questions": [
+                { "text": "Q1", "options": ["A", "B", "C", "D"], "correctAnswer": "A", "difficulty": 2 },
+                { "text": "Q2", "options": ["A", "B", "C", "D"], "correctAnswer": "B", "difficulty": 2 },
+                { "text": "Q3", "options": ["A", "B", "C", "D"], "correctAnswer": "C", "difficulty": 2 },
+                { "text": "Q4", "options": ["A", "B", "C", "D"], "correctAnswer": "D", "difficulty": 2 }
+              ],
+              "answerKey": []
+            }
+            """;
+
+        when(aiBrokerService.generateTaskContent(anyString(), eq(studentUser))).thenReturn(uniformJson);
+        when(taskRepository.save(any(Task.class))).thenAnswer(inv -> {
+            Task t = inv.getArgument(0);
+            t.setId(UUID.randomUUID());
+            return t;
+        });
+
+        TaskResponse generated = taskService.generateTask(req, studentUser);
+        assertEquals(List.of(2, 1, 3, 4), generated.getQuestions().stream().map(q -> q.getDifficulty()).toList());
+
+        // Explicit varied difficulties are clamped cleanly to [1..4] without overwriting variation
+        String mixedJson = """
+            {
+              "content": "Choose the best answer.",
+              "questions": [
+                { "text": "Q1", "options": ["A", "B"], "correctAnswer": "A", "difficulty": 0 },
+                { "text": "Q2", "options": ["A", "B"], "correctAnswer": "B", "difficulty": 9 },
+                { "text": "Q3", "options": ["A", "B"], "correctAnswer": "A", "difficulty": 3 },
+                { "text": "Q4", "options": ["A", "B"], "correctAnswer": "B", "difficulty": 2 }
+              ],
+              "answerKey": []
+            }
+            """;
+        when(aiBrokerService.generateTaskContent(anyString(), eq(studentUser))).thenReturn(mixedJson);
+        TaskResponse mixed = taskService.generateTask(req, studentUser);
+        assertEquals(List.of(1, 4, 3, 2), mixed.getQuestions().stream().map(q -> q.getDifficulty()).toList());
+    }
 }
 

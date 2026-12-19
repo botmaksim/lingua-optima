@@ -114,7 +114,7 @@ class LinguaMobileViewModelAndPersistenceTest {
                 if (emptyGroups.get()) {
                     sendJson(ex, 200, "[{\"id\":\"tg\",\"assignmentId\":\"ag\",\"assignmentStatus\":\"GRADED\",\"type\":\"MCQ\",\"questions\":[]}]")
                 } else {
-                    sendJson(ex, 200, "[{\"id\":\"t1\",\"assignmentId\":\"a1\",\"type\":\"MCQ\",\"cefrLevel\":\"B2\",\"grammarTopic\":\"Conditionals\",\"assignmentStatus\":\"PENDING\",\"latestSubmissionId\":\"sub-1\",\"questions\":[{\"id\":\"q1\",\"questionText\":\"True?\",\"options\":[\"True\",\"False\"],\"correctAnswer\":\"False\"},{\"id\":\"q2\",\"questionText\":\"Fill\",\"correctAnswer\":\"had\"}]}]")
+                    sendJson(ex, 200, "[{\"id\":\"t-essay\",\"assignmentId\":\"a-essay\",\"type\":\"ESSAY\",\"cefrLevel\":\"B2\",\"grammarTopic\":\"Essay\",\"assignmentStatus\":\"PENDING\"},{\"id\":\"t1\",\"assignmentId\":\"a1\",\"type\":\"MCQ\",\"cefrLevel\":\"B2\",\"grammarTopic\":\"Conditionals\",\"assignmentStatus\":\"PENDING\",\"latestSubmissionId\":\"sub-1\",\"questions\":[{\"id\":\"q1\",\"questionText\":\"True?\",\"options\":[\"True\",\"False\"],\"correctAnswer\":\"False\"},{\"id\":\"q2\",\"questionText\":\"Fill\",\"correctAnswer\":\"had\"}]}]")
                 }
             }
             "/api/tasks/t-spk" == path -> sendJson(ex, 200, "{\"id\":\"t-spk\",\"assignmentId\":\"as1\",\"type\":\"SPEAKING\",\"content\":\"Think water\",\"questions\":[]}")

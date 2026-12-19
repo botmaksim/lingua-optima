@@ -698,7 +698,10 @@ public class StudentWorkspacePanel extends JPanel {
 
     private String findOrCreateCatAssignmentId() {
         for (TaskItem t : loadedTasks) {
-            if (t.assignmentId != null && !"GRADED".equalsIgnoreCase(t.assignmentStatus)) {
+            if (t.assignmentId != null
+                    && !"GRADED".equalsIgnoreCase(t.assignmentStatus)
+                    && t.type != null
+                    && t.type.isQuestionDriven()) {
                 return t.assignmentId;
             }
         }
@@ -708,7 +711,7 @@ public class StudentWorkspacePanel extends JPanel {
             : CefrLevel.B1;
         p.taskType = TaskType.MCQ;
         p.grammarTopic = "Adaptive Mixed Grammar";
-        p.numberOfQuestions = 5;
+        p.numberOfQuestions = 10;
         p.ecoMode = true;
         TaskItem created = sessionController.getApiClient().generateTask(p);
         return created.assignmentId != null ? created.assignmentId : created.id;

@@ -96,5 +96,8 @@ class SessionControllerTest {
         SubmissionResultResponse srr = SubmissionResultResponse.builder().id(UUID.randomUUID()).build();
         when(sessionService.completeSession(sessionId, student)).thenReturn(srr);
         assertEquals(HttpStatus.OK, sessionController.completeSession(sessionId, student).getStatusCode());
+
+        when(sessionService.abandonSession(sessionId, student)).thenReturn(sessionState);
+        assertEquals(HttpStatus.OK, sessionController.abandonSession(sessionId, student).getStatusCode());
     }
 }

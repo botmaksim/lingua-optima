@@ -92,7 +92,8 @@ Featuring AI-driven task generation, essay grading aligned with IELTS/CEFR rubri
 ## Core Capabilities and Architecture
 
 ### 1. Computerized Adaptive Testing (CAT) & Item Response Theory
-- Dynamic difficulty adjustment (scale 1–4) responding in real-time to student correctness.
+- Dynamic difficulty adjustment (scale 1–4) responding in real-time to student correctness without repeating already-answered items when a tier bank empties (closest-tier fallback).
+- Multi-tier (1–4) question bank calibration during task generation + 1-click 10-question diagnostic launcher across Web (`AdaptiveSession`), Desktop (`StudentWorkspacePanel`), and Mobile (`AdaptiveCatScreen`), with early completion and `ABANDONED` session exit.
 - Difficulty-weighted scoring: questions at higher difficulty contribute proportionally greater weight to the final score.
 - Rich question-level evaluation records containing exact question sentences, grammar rule diagnostics, and option breakdowns.
 
@@ -215,7 +216,7 @@ Lingua Optima features a dedicated enterprise-grade **Action Audit Logging** sub
      - `AUTH_LOGIN`, `AUTH_REGISTER`, `AUTH_SEND_CODE`, `AUTH_GOOGLE_OAUTH`
      - `TASK_GENERATE`, `TASK_ASSIGN_COHORT`, `TASK_TRANSFER_COHORT`, `TASK_CREATE_CUSTOM`
      - `SUBMISSION_TEXT_EVAL`, `SUBMISSION_IMAGE_EVAL`, `SUBMISSION_TEACHER_OVERRIDE`
-     - `CAT_SESSION_START`, `CAT_SESSION_ANSWER`, `CAT_SESSION_COMPLETE`
+     - `CAT_SESSION_START`, `CAT_SESSION_ANSWER`, `CAT_SESSION_COMPLETE`, `CAT_SESSION_ABANDON`
      - `USER_PROFILE_UPDATE`, `USER_GDPR_ERASURE`, `STUDENT_ALIAS_RENAME`
      - `GROUP_CREATE`, `GROUP_INVITE_STUDENT`, `REPORT_EXPORT`
 

@@ -90,6 +90,9 @@ class PromptTemplatesTest {
         assertTrue(openBracketsPrompt.contains("bracketed verb/phrase transformation"));
         assertTrue(openBracketsPrompt.contains("OPEN_BRACKETS"));
         assertTrue(openBracketsPrompt.contains("options\" array MUST be empty []"));
+        assertTrue(taskPrompt.contains("Computerized Adaptive Testing (CAT)"));
+        assertTrue(rewritePrompt.contains("Computerized Adaptive Testing (CAT)"));
+        assertTrue(openBracketsPrompt.contains("Computerized Adaptive Testing (CAT)"));
 
         // Test READING prompt template
         String readingPrompt = PromptTemplates.buildTaskGenerationPrompt(

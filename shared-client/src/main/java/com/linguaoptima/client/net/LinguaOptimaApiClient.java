@@ -539,6 +539,15 @@ public class LinguaOptimaApiClient {
         return requestJson("POST", "/sessions/" + sessionId + "/complete", new HashMap<>(), SubmissionResult.class, true);
     }
 
+    /**
+     * @brief Abandons an active CAT session cleanly without forcing completion.
+     * @param sessionId Session UUID.
+     * @return Updated AdaptiveSession marked ABANDONED.
+     */
+    public AdaptiveSession abandonAdaptiveSession(String sessionId) {
+        return requestJson("POST", "/sessions/" + sessionId + "/abandon", new HashMap<>(), AdaptiveSession.class, true);
+    }
+
     // ---- Submissions & Zero-Retention OCR Endpoints ----
 
     /**

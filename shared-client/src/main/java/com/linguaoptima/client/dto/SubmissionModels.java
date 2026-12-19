@@ -139,6 +139,7 @@ public final class SubmissionModels {
         public String assignmentId;
         public int currentQuestionIndex;
         public int currentDifficulty;
+        public Integer totalQuestions;
         public String answersJson;
         public SessionStatus status;
         public String startedAt;
@@ -173,6 +174,7 @@ public final class SubmissionModels {
         public String explanation;
         public int newDifficulty;
         public int currentQuestionIndex;
+        public Integer totalQuestions;
         public boolean completed;
         public Double masteryScore;
     }

@@ -141,7 +141,7 @@ class MainContentPaneAndWorkspacesTest {
                 sendJson(ex, 200, "[]");
                 return;
             }
-            sendJson(ex, 200, "[{\"id\":\"t1\",\"assignmentId\":\"a1\",\"type\":\"MCQ\",\"cefrLevel\":\"B2\",\"grammarTopic\":\"Conditionals\",\"assignmentStatus\":\"GRADED\",\"latestSubmissionId\":\"sub-1\",\"isTeacherTask\":true,\"template\":true,\"questions\":[{\"id\":\"q1\",\"questionText\":\"Pick\",\"options\":[\"A\",\"B\"],\"correctAnswer\":\"A\"}]},{\"id\":\"t2\",\"assignmentId\":\"a2\",\"type\":\"MCQ\",\"cefrLevel\":\"B1\",\"grammarTopic\":\"Modals\",\"assignmentStatus\":\"PENDING\",\"isTeacherTask\":false},{\"id\":\"t3\",\"content\":\"Minimal task item without topic or enums\"}]");
+            sendJson(ex, 200, "[{\"id\":\"t1\",\"assignmentId\":\"a1\",\"type\":\"MCQ\",\"cefrLevel\":\"B2\",\"grammarTopic\":\"Conditionals\",\"assignmentStatus\":\"GRADED\",\"latestSubmissionId\":\"sub-1\",\"isTeacherTask\":true,\"template\":true,\"questions\":[{\"id\":\"q1\",\"questionText\":\"Pick\",\"options\":[\"A\",\"B\"],\"correctAnswer\":\"A\"}]},{\"id\":\"t-essay\",\"assignmentId\":\"a-essay\",\"type\":\"ESSAY\",\"cefrLevel\":\"B2\",\"grammarTopic\":\"Essay Draft\",\"assignmentStatus\":\"PENDING\"},{\"id\":\"t2\",\"assignmentId\":\"a2\",\"type\":\"MCQ\",\"cefrLevel\":\"B1\",\"grammarTopic\":\"Modals\",\"assignmentStatus\":\"PENDING\",\"isTeacherTask\":false},{\"id\":\"t3\",\"content\":\"Minimal task item without topic or enums\"}]");
             return;
         }
         if ("/api/tasks/t1".equals(path) && "GET".equals(method)) {

@@ -55,7 +55,7 @@ class EnumAndModelTest {
         assertEquals(2, SubmissionType.values().length);
         assertEquals(3, SubscriptionTier.values().length);
         assertEquals(7, NotificationType.values().length);
-        assertEquals(2, SessionStatus.values().length);
+        assertEquals(3, SessionStatus.values().length);
         assertEquals(2, CurriculumFileType.values().length);
         assertEquals(3, EnrollmentStatus.values().length);
         assertEquals(2, SpeakingMode.values().length);

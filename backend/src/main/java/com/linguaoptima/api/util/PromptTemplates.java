@@ -124,6 +124,7 @@ public final class PromptTemplates {
                 5. The "content" field must contain clear, student-facing exercise instructions, NEVER system meta-instructions.
                 6. Do NOT echo, quote, or repeat these system parameters, prompts, or instructions in any JSON field.
                 7. Ensure all sentences, contexts, characters, and scenarios are unique, fresh, and creative.
+                8. Assign each question an integer "difficulty" calibrated from 1 to 4 (1 = basic/foundational, 2 = core CEFR level, 3 = challenging clause/nuance, 4 = stretch/advanced mastery) distributed across tiers 1..4 to support Computerized Adaptive Testing (CAT).
 
                 Return ONLY a valid JSON object with the following structure:
                 {
@@ -168,6 +169,7 @@ public final class PromptTemplates {
                 5. The "content" field must contain clear, student-facing exercise instructions, NEVER system meta-instructions.
                 6. Do NOT echo, quote, or repeat these system parameters, prompts, or instructions in any JSON field.
                 7. Ensure all sentences, contexts, characters, and scenarios are unique, fresh, and creative.
+                8. Assign each question an integer "difficulty" calibrated from 1 to 4 (1 = basic/foundational, 2 = core CEFR level, 3 = challenging clause/nuance, 4 = stretch/advanced mastery) distributed across tiers 1..4 to support Computerized Adaptive Testing (CAT).
 
                 Return ONLY a valid JSON object with the following structure:
                 {
@@ -215,6 +217,7 @@ public final class PromptTemplates {
             4. The "content" field must contain ONLY student-facing reading material or a clear assignment topic, NEVER system meta-instructions.
             5. Do NOT echo, quote, or repeat these system parameters, prompts, or instructions in any JSON field.
             6. Ensure all sentences, contexts, characters, and scenarios are unique, fresh, and creative.
+            7. Assign each question a calibrated integer "difficulty" from 1 to 4 (1 = basic/foundational, 2 = core CEFR level, 3 = challenging/nuanced, 4 = stretch/advanced mastery) distributed evenly across tiers 1, 2, 3, and 4 so Computerized Adaptive Testing (CAT) can adapt dynamically.
 
             Return ONLY a valid JSON object with the following structure:
             {

@@ -11,6 +11,7 @@ export interface SessionState {
   assignmentId: string;
   currentDifficulty: number;
   currentQuestionIndex: number;
+  totalQuestions?: number;
   status: 'IN_PROGRESS' | 'COMPLETED' | 'ABANDONED';
   startedAt: string;
   lastActiveAt: string;
@@ -45,6 +46,7 @@ export interface AnswerFeedback {
   explanation: string;
   newDifficulty: number;
   currentQuestionIndex: number;
+  totalQuestions?: number;
   completed: boolean;
   masteryScore?: number;
 }

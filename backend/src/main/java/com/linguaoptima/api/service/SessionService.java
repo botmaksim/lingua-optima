@@ -10,6 +10,7 @@ import com.linguaoptima.api.domain.*;
 import com.linguaoptima.api.domain.enums.AssignmentStatus;
 import com.linguaoptima.api.domain.enums.SessionStatus;
 import com.linguaoptima.api.domain.enums.SubmissionType;
+import com.linguaoptima.api.domain.enums.TaskType;
 import com.linguaoptima.api.dto.request.AnswerRequest;
 import com.linguaoptima.api.dto.response.AnswerFeedbackResponse;
 import com.linguaoptima.api.dto.response.QuestionResponse;
@@ -36,6 +37,8 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class SessionService {
+
+    private static final int MAX_CAT_QUESTIONS = 10;
 
     private final SessionStateRepository sessionStateRepository;
     private final TaskAssignmentRepository taskAssignmentRepository;
@@ -77,6 +80,22 @@ public class SessionService {
             throw new ForbiddenException("Assignment does not belong to student.");
         }
 
+        Task assignedTask = assignment.getTask();
+        if (assignedTask != null && (assignedTask.getType() == TaskType.ESSAY || assignedTask.getType() == TaskType.SPEAKING)) {
+            throw new IllegalArgumentException("Adaptive CAT supports question-based formats only (not ESSAY or SPEAKING).");
+        }
+
+        List<SessionState> staleSessions = sessionStateRepository.findAllByStudentIdAndStatus(
+            student.getId(), SessionStatus.IN_PROGRESS);
+        if (staleSessions != null && !staleSessions.isEmpty()) {
+            LocalDateTime now = LocalDateTime.now();
+            for (SessionState stale : staleSessions) {
+                stale.setStatus(SessionStatus.ABANDONED);
+                stale.setLastActiveAt(now);
+            }
+            sessionStateRepository.saveAll(staleSessions);
+        }
+
         assignment.setStatus(AssignmentStatus.IN_PROGRESS);
         taskAssignmentRepository.save(assignment);
 
@@ -91,7 +110,11 @@ public class SessionService {
             .lastActiveAt(LocalDateTime.now())
             .build();
 
-        return sessionStateRepository.save(state);
+        SessionState saved = sessionStateRepository.save(state);
+        if (saved != null) {
+            saved.setTotalQuestions(resolveTargetQuestionCount(extractTaskId(saved)));
+        }
+        return saved;
     }
 
     /**
@@ -101,8 +124,10 @@ public class SessionService {
      */
     @Transactional(readOnly = true)
     public Optional<SessionState> getActiveSession(User student) {
-        return sessionStateRepository.findFirstByStudentIdAndStatusOrderByStartedAtDesc(
+        Optional<SessionState> active = sessionStateRepository.findFirstByStudentIdAndStatusOrderByStartedAtDesc(
             student.getId(), SessionStatus.IN_PROGRESS);
+        active.ifPresent(s -> s.setTotalQuestions(resolveTargetQuestionCount(extractTaskId(s))));
+        return active;
     }
 
     /**
@@ -116,31 +141,47 @@ public class SessionService {
     public QuestionResponse getNextQuestion(UUID sessionId, User student) {
         SessionState session = getSessionAndVerify(sessionId, student);
         UUID taskId = session.getAssignment().getTask().getId();
+        int targetDifficulty = session.getCurrentDifficulty();
+        Set<UUID> answeredIds = extractAnsweredQuestionIds(session);
 
         List<TaskQuestion> matchingQuestions = taskQuestionRepository.findByTaskIdAndDifficulty(
-            taskId, session.getCurrentDifficulty());
-
-        if (matchingQuestions.isEmpty()) {
-            matchingQuestions = taskQuestionRepository.findByTaskIdOrderByQuestionOrder(taskId);
+            taskId, targetDifficulty);
+        Optional<TaskQuestion> exactMatch = matchingQuestions.stream()
+            .filter(q -> !answeredIds.contains(q.getId()))
+            .findFirst();
+        if (exactMatch.isPresent()) {
+            return QuestionResponse.fromEntityWithoutAnswer(exactMatch.get());
         }
 
-        if (matchingQuestions.isEmpty()) {
+        List<TaskQuestion> allQuestions = taskQuestionRepository.findByTaskIdOrderByQuestionOrder(taskId);
+        if (allQuestions.isEmpty() && matchingQuestions.isEmpty()) {
             throw new ResourceNotFoundException("No questions available for this task.");
         }
 
+        TaskQuestion nextQ = allQuestions.stream()
+            .filter(q -> !answeredIds.contains(q.getId()))
+            .min(Comparator.comparingInt((TaskQuestion q) -> Math.abs(q.getDifficulty() - targetDifficulty))
+                .thenComparingInt(TaskQuestion::getQuestionOrder))
+            .orElseGet(() -> !allQuestions.isEmpty() ? allQuestions.get(0) : matchingQuestions.get(0));
+
+        return QuestionResponse.fromEntityWithoutAnswer(nextQ);
+    }
+
+    /**
+     * @brief Extracts the set of question UUIDs already recorded in the session's answer history.
+     * @param session Adaptive session state entity.
+     * @return Set of answered TaskQuestion UUIDs.
+     */
+    private Set<UUID> extractAnsweredQuestionIds(SessionState session) {
         List<Map<String, Object>> recordedAnswers = parseAnswers(session.getAnswersJson());
         Set<UUID> answeredIds = new HashSet<>();
         for (Map<String, Object> ans : recordedAnswers) {
             Object qid = ans.get("questionId");
-            if (qid != null) answeredIds.add(UUID.fromString(qid.toString()));
+            if (qid != null) {
+                answeredIds.add(UUID.fromString(qid.toString()));
+            }
         }
-
-        TaskQuestion nextQ = matchingQuestions.stream()
-            .filter(q -> !answeredIds.contains(q.getId()))
-            .findFirst()
-            .orElse(matchingQuestions.get(0));
-
-        return QuestionResponse.fromEntityWithoutAnswer(nextQ);
+        return answeredIds;
     }
 
     /**
@@ -188,7 +229,9 @@ public class SessionService {
         answers.add(ansMap);
         session.setAnswersJson(writeAnswers(answers));
 
-        boolean completed = session.getCurrentQuestionIndex() >= 10;
+        UUID taskId = question.getTask() != null ? question.getTask().getId() : extractTaskId(session);
+        int targetQuestions = resolveTargetQuestionCount(taskId);
+        boolean completed = session.getCurrentQuestionIndex() >= targetQuestions;
         Double finalMastery = null;
 
         if (completed) {
@@ -204,9 +247,53 @@ public class SessionService {
             .explanation(isCorrect ? "Correct!" : "Incorrect. Correct answer is: " + question.getCorrectAnswer())
             .newDifficulty(newDiff)
             .currentQuestionIndex(session.getCurrentQuestionIndex())
+            .totalQuestions(targetQuestions)
             .completed(completed)
             .masteryScore(finalMastery)
             .build();
+    }
+
+    /**
+     * @brief Abandons an active adaptive session so the student is not locked into resuming it.
+     * @param sessionId Unique identifier of the adaptive session.
+     * @param student Authenticated student owning the session.
+     * @return Updated SessionState marked ABANDONED (or COMPLETED if already finished).
+     */
+    @Transactional
+    public SessionState abandonSession(UUID sessionId, User student) {
+        SessionState session = getSessionAndVerify(sessionId, student);
+        if (session.getStatus() == SessionStatus.IN_PROGRESS) {
+            session.setStatus(SessionStatus.ABANDONED);
+            session.setLastActiveAt(LocalDateTime.now());
+            sessionStateRepository.save(session);
+        }
+        session.setTotalQuestions(resolveTargetQuestionCount(extractTaskId(session)));
+        return session;
+    }
+
+    /**
+     * @brief Resolves the target question count for a CAT session (up to MAX_CAT_QUESTIONS or distinct pool size).
+     * @param taskId Task UUID associated with the session (nullable).
+     * @return Positive question target count capped at 10.
+     */
+    private int resolveTargetQuestionCount(UUID taskId) {
+        if (taskId == null) {
+            return MAX_CAT_QUESTIONS;
+        }
+        int poolSize = taskQuestionRepository.findByTaskIdOrderByQuestionOrder(taskId).size();
+        return poolSize > 0 ? Math.min(MAX_CAT_QUESTIONS, poolSize) : MAX_CAT_QUESTIONS;
+    }
+
+    /**
+     * @brief Safely extracts the parent Task UUID from a SessionState assignment graph.
+     * @param session Adaptive session state entity.
+     * @return Task UUID or null when absent.
+     */
+    private UUID extractTaskId(SessionState session) {
+        if (session == null || session.getAssignment() == null || session.getAssignment().getTask() == null) {
+            return null;
+        }
+        return session.getAssignment().getTask().getId();
     }
 
     /**
@@ -249,9 +336,7 @@ public class SessionService {
     }
 
     /**
-     * @brief Internal helper to compute difficulty-weighted mastery score and update gamification streak.
-     * @param session Adaptive session state entity.
-     * @param student The student being evaluated.
+     * @brief Internal helper to compute difficulty-weighted mastery score from recorded answers.
      * @param answers Parsed list of all recorded answers in the session.
      * @return Rounded mastery score between 0.0 and 1.0.
      */

@@ -52,6 +52,7 @@ public class SubmissionController {
      * @brief Ingests handwritten homework image for Zero-Retention OCR and AI feedback.
      *
      * @param file Uploaded image multipart file (processed purely in RAM).
+     * @param files Optional list of uploaded image multipart files for multi-page OCR.
      * @param assignmentId Optional assignment link.
      * @param student Authenticated student principal.
      * @return HTTP 200 with extracted text and rubric assessment.

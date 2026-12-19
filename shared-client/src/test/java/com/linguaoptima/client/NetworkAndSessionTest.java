@@ -332,6 +332,7 @@ class NetworkAndSessionTest {
         client.getNextQuestion("s1");
         client.submitAdaptiveAnswer("s1", new AnswerRequestPayload("q1", "a"));
         client.completeAdaptiveSession("s1");
+        client.abandonAdaptiveSession("s1");
         client.submitText(new TextSubmissionPayload("a1", "t1", "hi", "GRAMMAR"));
         client.getMySubmissions();
         client.getTeacherSubmissions();

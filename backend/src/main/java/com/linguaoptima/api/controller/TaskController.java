@@ -76,6 +76,7 @@ public class TaskController {
      * @brief Generates and persists a customized practice task using AI pipeline.
      *
      * @param request Generation parameters (CEFR level, topic, domain, task type).
+     * @param deviceId Optional client device identifier header (`X-Device-Id`) for generation lock enforcement.
      * @param user Authenticated user principal.
      * @return HTTP 200 with generated TaskResponse.
      */
